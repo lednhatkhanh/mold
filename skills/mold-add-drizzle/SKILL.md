@@ -39,6 +39,8 @@ Add Drizzle ORM + `drizzle-kit` cleanly to a Mold project.
 5. Add package scripts:
    - `db:generate`: `drizzle-kit generate`
    - `db:migrate`: `drizzle-kit migrate`
-6. Enforce the import boundary in `.oxlintrc.json` so `drizzle-orm` is allowed only in `src/server/db/**` and `src/features/*/server/**` (never `src/domain/**` or `"use client"` components).
+6. Enforce the import boundary in `.oxlintrc.json` (remember oxlint `no-restricted-imports` overrides **replace** rather than merge with the root rule):
+   - Add `drizzle-orm` and `drizzle-orm/*` to top-level `no-restricted-imports` and to `**/src/domain/**/*.ts` (preserving `next/router`, `next/head`, and `foxact` / `foxact/*`).
+   - Add an override for `**/src/server/db/**/*.ts` and `**/src/features/*/server/**/*.ts` that keeps `next/router`, `next/head`, and `foxact` / `foxact/*` restrictions while permitting `drizzle-orm`.
 7. Remind the user/agent to project query results to explicit serializable DTOs before passing them from RSC to client components, and use **Testcontainers (Postgres)** for integration tests against real migrations.
 8. Verify with `pnpm verify:fast` and confirm `.agents/skills/drizzle` exists without duplicates.

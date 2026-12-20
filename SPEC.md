@@ -37,7 +37,7 @@
 | **File naming** | **kebab-case** (`file-name.ts`, `react-component.tsx`) | Enforced via oxlint `unicorn/filename-case` |
 | **Coding style** | Prefer **plain functions & ES modules** over classes — **do not ban `class`** in lint. Prefer **`type` over `interface`** by default | Classes remain allowed when idiomatic. Use `interface` only for module augmentation / declaration merging (`*.d.ts`, `declare module`, `declare global`) or intentional extensible contracts / class `implements` |
 | **React Compiler** | Always enabled: `reactCompiler: true` + `experimental.turbopackRustReactCompiler: true` | Fallback: remove only `experimental.turbopackRustReactCompiler` if a build hits a compiler bug |
-| **Linter** | **oxlint** (`--type-aware --deny-warnings --format=agent`) + `oxlint-tsgolint` + `@shadcn/lint` via `jsPlugins` | Includes `unicorn/filename-case`, `jsx-a11y`, `import/no-cycle`, and `no-restricted-imports` |
+| **Linter** | **oxlint** (`--type-aware --deny-warnings --format=agent`) + `oxlint-tsgolint` + `@shadcn/lint` via `jsPlugins` | Enables `nextjs`, `node`, and `vitest` (on tests) plugins, `categories.correctness`, `unicorn/filename-case`, `jsx-a11y`, `import/no-cycle`, `node/no-process-env`, `typescript/explicit-module-boundary-types`, and `no-restricted-imports` scoped to installed packages + `src/domain/**` purity |
 | **Formatter** | **oxfmt** with **`sortImports`** and **`sortTailwindcss` (`functions: ["cn"]`)** | No Prettier or separate Tailwind/import sort plugins |
 | **Date & Time** | Native ES2026 **`Temporal`** (`globalThis.Temporal`) | Verified on Node `26.15.1`; supported in Chrome 144+, Firefox 139+, Safari 2026, TS 6+/7 `lib`. No polyfill by default (opt-in `@js-temporal/polyfill` only if targeting legacy Safari). Ban `moment`, `date-fns`, `dayjs`, and `Date` arithmetic |
 
@@ -58,7 +58,7 @@
 
 | Tier | Libraries | Policy |
 |---|---|---|
-| **Always / Core** | **Next.js** (most important), React 19, Tailwind CSS v4, `cn` (`"cn"`), `@shadcn/lint`, **React Aria** (`react-aria-components` + `react-aria`), **foxact** (re-exported via `src/lib/hooks/index.ts`), **nuqs** (`NuqsAdapter`), **next-safe-action** (selective skills — exclude `safe-action-forms`), **TanStack Form** (`#/lib/form.ts` + `components/ui/form/*`; plain React Aria `<Form>` + `useActionState` for trivial 1–3 field forms), **Zod 4** (Standard Schema), **es-toolkit** (native modern JS/TS first; ban `lodash*`), **Vitest**, **Playwright CLI** | Standard foundation; `cn` replaces `clsx` + `tailwind-merge` (banned); React Aria replaces `@radix-ui/*`, `@base-ui/*`, `@headlessui/*` (banned); TanStack Form replaces `react-hook-form`, `@hookform/*`, `formik` (banned) |
+| **Always / Core** | **Next.js** (most important), React 19, Tailwind CSS v4, `cn` (`"cn"`), `@shadcn/lint`, **React Aria** (`react-aria-components` + `react-aria`), **foxact** (re-exported via `src/lib/hooks/index.ts`), **nuqs** (`NuqsAdapter`), **next-safe-action** (selective skills — exclude `safe-action-forms`), **TanStack Form** (`@tanstack/react-form` directly + `applyServerErrors` in `#/lib/form.ts` + `components/ui/form/*`; plain React Aria `<Form>` + `useActionState` for trivial 1–3 field forms), **Zod 4** (Standard Schema), **es-toolkit** (native modern JS/TS first; do not install `lodash*`), **Vitest**, **Playwright CLI** | Standard foundation; `cn` replaces `clsx` + `tailwind-merge` (do not install); React Aria replaces `@radix-ui/*`, `@base-ui/*`, `@headlessui/*` (do not install); TanStack Form replaces `react-hook-form`, `@hookform/*`, `formik` (do not install) |
 | **Opt-In** | **Turborepo** (monorepo mode), **Drizzle ORM + `drizzle-kit`** (DB projects), **Better Auth** (auth projects), **Jotai** (only when true cross-tree client-only UI state cannot live in RSC, `nuqs`, TanStack Query, or `foxact`; always inside per-request `<Provider>`), **TanStack Query v5** (client-interactive server data) | Installed only when selected by the user or justified by the app's requirements |
 
 ---
@@ -92,7 +92,7 @@
 | **foxact** | Mold reference (`ui-and-state.md`) + `src/lib/hooks/index.ts` wrapper | None | Embodies *"You might not need a global state library"* (`createContextState`, `useLocalStorage`, `noSSR` + `<Suspense>`) |
 | **Jotai** | Mold state decision tree + `jotai.org/docs/guides/nextjs` | None | Opt-in only; per-request `<Provider>` |
 | **nuqs** | `https://nuqs.dev/llms.txt` (per-page `.md`) | None | `NuqsAdapter` in App Router root layout |
-| **TanStack Form** | `pnpm dlx @tanstack/intent@latest install` (if package ships intent) + Mold `useActionForm` blueprint | None | Zod 4 via Standard Schema directly |
+| **TanStack Form** | `pnpm dlx @tanstack/intent@latest install` (if package ships intent) + Mold `applyServerErrors` helper (`#/lib/form.ts`) | None | Direct `@tanstack/react-form` imports + Zod 4 via Standard Schema |
 | **Zod 4** | `https://zod.dev/llms.txt` + global `context7` | None | Standard Schema everywhere supported |
 | **Temporal** | Native ES2026 (`globalThis.Temporal`) | None | No polyfill by default |
 | **Drizzle ORM + Kit** | **pnpm 12 native skill:** `skills: { dirs: [".agents/skills"] }` + `permissions: { "drizzle-kit": { skills: true } }` (or `pnpm approve drizzle-kit`) | **Skip MCP** (use skill + CLI) | `drizzle-kit mcp` only wraps CLI commands. **Use either `pnpm approve drizzle-kit` OR `pnpm exec drizzle-kit skills`, never both** |
@@ -181,7 +181,7 @@ All rules below are approved for Mold v1 and enforced via generated configs, `ox
 - [x] **Env var firewall (Zod direct — no extra env lib)**
   - *Rule:* Validate all environment variables with **Zod 4 directly** (no `@t3-oss/env-nextjs`), split into `src/env/server.ts` (`import "server-only"`) and `src/env/client.ts` (static `process.env.NEXT_PUBLIC_*` reads). Ban raw `process.env` everywhere outside `src/env/**`.
   - *Why:* Fails fast at build/boot on missing or malformed config, prevents accidental secret leakage into client bundles, and avoids an unnecessary dependency.
-  - *Enforcement:* oxlint `no-process-env` rule (override allows only `src/env/**`).
+  - *Enforcement:* oxlint `node/no-process-env` rule (override allows `**/src/env/**/*.ts`, root `*.config.{ts,mjs,js}`, `scripts/**/*`, and `e2e/**/*.{ts,tsx}`).
 - [x] **Mandatory `import "server-only"` + DTO boundary**
   - *Rule:* Every module under `src/server/**` and `src/features/*/server/**` starts with `import "server-only"`. Never pass raw DB rows directly from RSC to `"use client"` components; project to explicit serializable DTOs.
   - *Why:* Prevents accidental server code or sensitive columns (tokens, hashes, internal IDs) from crossing into client bundles.
@@ -227,7 +227,7 @@ All rules below are approved for Mold v1 and enforced via generated configs, `ox
 - [x] **Explicit return types on public boundaries**
   - *Rule:* Require explicit return types on exported functions in `src/domain/**`, `src/lib/**`, `queries.ts`, and `actions.ts`.
   - *Why:* Speeds up TypeScript typechecking and prevents accidental leaking of internal/ORM types.
-  - *Enforcement:* oxlint explicit-return-type rule scoped to boundary paths.
+  - *Enforcement:* oxlint `typescript/explicit-module-boundary-types` rule scoped to boundary paths (`**/src/domain/**/*.ts`, `**/src/lib/**/*.ts`, `**/src/features/*/queries.ts`, `**/src/features/*/actions.ts`).
 - [x] **Discriminated unions + exhaustive `switch`**
   - *Rule:* Prefer tagged unions over multi-boolean state flags (`isLoading`/`isError`/`data`); enforce exhaustive `switch` checks for `Result<T, E>` and union states.
   - *Why:* Makes impossible states unrepresentable and catches unhandled error variants at compile time.
@@ -235,7 +235,7 @@ All rules below are approved for Mold v1 and enforced via generated configs, `ox
 - [x] **Pure `src/domain/**` layer**
   - *Rule:* Zero imports from `react`, `next`, `drizzle-orm`, or `src/server/**` inside `src/domain/**`.
   - *Why:* Keeps business logic portable, fast to unit-test, and cleanly decoupled for future v2 Go/service extraction.
-  - *Enforcement:* oxlint `no-restricted-imports` override for `src/domain/**`.
+  - *Enforcement:* oxlint `no-restricted-imports` override for `**/src/domain/**/*.ts` (installed non-domain packages; `mold-add-drizzle` adds `drizzle-orm`).
 - [x] **Prefer `type` over `interface`**
   - *Rule:* Default to `type` aliases for object shapes, props, DTOs, and domain models. Use `interface` only when required or intentionally needed: module augmentation / global declaration merging (`*.d.ts`, `declare module`, `declare global`), or intentional extensible contracts / class `implements` hierarchies.
   - *Why:* `type` aliases are closed (no accidental declaration merging), have implicit index-signature compatibility with `Record<string, unknown>`, and stay consistent with unions, intersections, and `z.infer<>`.

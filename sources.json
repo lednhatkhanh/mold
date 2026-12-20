@@ -22,7 +22,7 @@
     { "name": "es-toolkit", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Use native JS/TS first; es-toolkit where native lacks it" },
     { "name": "drizzle-orm", "distTags": ["latest", "rc"], "pinnedUnstable": true, "checkPnpmSkills": false, "notes": "Opt-in DB layer; exact-pin RC/version matching drizzle-kit" },
     { "name": "drizzle-kit", "distTags": ["latest", "rc"], "pinnedUnstable": true, "checkPnpmSkills": true, "notes": "Ships pnpm 12 native drizzle skill; CLI + skill only (no MCP)" },
-    { "name": "@tanstack/react-form", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Complex forms via #/lib/form.ts" },
+    { "name": "@tanstack/react-form", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Complex forms (direct @tanstack/react-form + #/lib/form.ts applyServerErrors)" },
     { "name": "@tanstack/react-query", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Opt-in client-interactive server data" },
     { "name": "zod", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Zod 4 Standard Schema + direct env validation (no @t3-oss/env-nextjs)" },
     { "name": "better-auth", "distTags": ["latest"], "pinnedUnstable": true, "checkPnpmSkills": true, "notes": "Opt-in auth; exact-pin and pair with better-auth/skills" },

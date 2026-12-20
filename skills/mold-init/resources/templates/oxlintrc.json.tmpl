@@ -1,15 +1,30 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "import", "oxc"],
+  "plugins": ["typescript", "react", "nextjs", "jsx-a11y", "unicorn", "import", "node", "oxc"],
   "jsPlugins": ["@shadcn/lint"],
+  "categories": {
+    "correctness": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "ignorePatterns": [".next/**", "out/**", "coverage/**", "next-env.d.ts", ".agents/skills/**"],
+  "settings": {
+    "shadcn": {
+      "ui": "#/components/ui"
+    }
+  },
   "rules": {
     "no-console": "error",
-    "no-process-env": "error",
+    "node/no-process-env": "error",
     "no-eval": "error",
-    "no-implied-eval": "error",
+    "typescript/no-implied-eval": "error",
     "no-new-func": "error",
+    "no-script-url": "error",
     "import/no-cycle": "error",
     "unicorn/filename-case": ["error", { "case": "kebabCase" }],
+    "unicorn/no-abusive-eslint-disable": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/ban-ts-comment": "error",
@@ -21,6 +36,7 @@
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "react/no-danger": "error",
+    "react/jsx-no-script-url": "error",
     "shadcn/no-arbitrary-values": "error",
     "shadcn/no-raw-colors": "error",
     "shadcn/no-unknown-classes": "error",
@@ -28,31 +44,11 @@
       "error",
       {
         "paths": [
-          { "name": "lodash", "message": "Use native JS/TS or es-toolkit." },
-          { "name": "lodash-es", "message": "Use native JS/TS or es-toolkit." },
-          { "name": "moment", "message": "Use native Temporal (globalThis.Temporal)." },
-          { "name": "date-fns", "message": "Use native Temporal (globalThis.Temporal)." },
-          { "name": "dayjs", "message": "Use native Temporal (globalThis.Temporal)." },
-          { "name": "clsx", "message": "Use #/lib/cn.ts." },
-          { "name": "tailwind-merge", "message": "Use #/lib/cn.ts." },
-          { "name": "classnames", "message": "Use #/lib/cn.ts." },
-          { "name": "usehooks-ts", "message": "Use #/lib/hooks/index.ts." },
-          { "name": "react-use", "message": "Use #/lib/hooks/index.ts." },
-          { "name": "@uidotdev/usehooks", "message": "Use #/lib/hooks/index.ts." },
           { "name": "next/router", "message": "Use next/navigation (App Router)." },
-          { "name": "zustand", "message": "Use RSC, nuqs, TanStack Query, foxact, or opt-in Jotai." },
-          { "name": "redux", "message": "Use RSC, nuqs, TanStack Query, foxact, or opt-in Jotai." },
-          { "name": "@reduxjs/toolkit", "message": "Use RSC, nuqs, TanStack Query, foxact, or opt-in Jotai." },
-          { "name": "react-hook-form", "message": "Use #/lib/form.ts (TanStack Form)." },
-          { "name": "formik", "message": "Use #/lib/form.ts (TanStack Form)." },
-          { "name": "@t3-oss/env-nextjs", "message": "Validate env vars with Zod 4 directly in src/env/." },
-          { "name": "@tanstack/react-form", "message": "Import @tanstack/react-form only in src/lib/form.ts and src/components/ui/form/**." }
+          { "name": "next/head", "message": "Use the App Router Metadata API instead of next/head." }
         ],
         "patterns": [
-          { "group": ["lodash/*"], "message": "Use native JS/TS or es-toolkit." },
-          { "group": ["@radix-ui/*", "@base-ui/*", "@headlessui/*"], "message": "Use react-aria-components / react-aria." },
-          { "group": ["@hookform/*"], "message": "Use #/lib/form.ts (TanStack Form)." },
-          { "group": ["foxact/*"], "message": "Import foxact only through src/lib/hooks/index.ts." }
+          { "group": ["foxact", "foxact/*"], "message": "Import foxact only through #/lib/hooks/index.ts." }
         ]
       }
     ]
@@ -65,51 +61,75 @@
       }
     },
     {
-      "files": ["src/env/**/*.ts"],
+      "files": ["**/src/env/**/*.ts", "*.config.{ts,mjs,js}"],
       "rules": {
-        "no-process-env": "off"
+        "node/no-process-env": "off"
       }
     },
     {
-      "files": ["scripts/**/*", "**/*.test.ts", "**/*.test.tsx"],
+      "files": ["scripts/**/*", "e2e/**/*.{ts,tsx}"],
       "rules": {
-        "no-console": "off"
+        "no-console": "off",
+        "node/no-process-env": "off"
       }
     },
     {
-      "files": ["src/domain/**/*.ts"],
+      "files": ["**/*.test.{ts,tsx}"],
+      "plugins": ["vitest"],
       "rules": {
-        "typescript/explicit-function-return-type": "error",
+        "no-console": "off",
+        "vitest/no-disabled-tests": "error",
+        "vitest/no-focused-tests": "error"
+      }
+    },
+    {
+      "files": ["**/src/domain/**/*.ts"],
+      "rules": {
+        "typescript/explicit-module-boundary-types": "error",
         "no-restricted-imports": [
           "error",
           {
             "paths": [
               { "name": "react", "message": "src/domain/** must stay pure TypeScript." },
-              { "name": "drizzle-orm", "message": "src/domain/** must stay pure TypeScript." }
+              { "name": "react-dom", "message": "src/domain/** must stay pure TypeScript." }
             ],
             "patterns": [
-              { "group": ["next", "next/*", "#/server/*", "**/server/**"], "message": "src/domain/** must stay pure TypeScript." }
+              {
+                "group": [
+                  "react/*",
+                  "react-dom/*",
+                  "next",
+                  "next/*",
+                  "foxact",
+                  "foxact/*",
+                  "#/server/*",
+                  "**/server/**"
+                ],
+                "message": "src/domain/** must stay pure TypeScript."
+              }
             ]
           }
         ]
       }
     },
     {
-      "files": ["src/lib/**/*.ts", "src/features/*/queries.ts", "src/features/*/actions.ts"],
+      "files": ["**/src/lib/**/*.ts", "**/src/features/*/queries.ts", "**/src/features/*/actions.ts"],
       "rules": {
-        "typescript/explicit-function-return-type": "error"
+        "typescript/explicit-module-boundary-types": "error"
       }
     },
     {
-      "files": ["src/lib/hooks/**/*.{ts,tsx}"],
+      "files": ["**/src/lib/hooks/**/*.{ts,tsx}"],
       "rules": {
-        "no-restricted-imports": "off"
-      }
-    },
-    {
-      "files": ["src/lib/form.ts", "src/components/ui/form/**/*.{ts,tsx}"],
-      "rules": {
-        "no-restricted-imports": "off"
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "next/router", "message": "Use next/navigation (App Router)." },
+              { "name": "next/head", "message": "Use the App Router Metadata API instead of next/head." }
+            ]
+          }
+        ]
       }
     }
   ]

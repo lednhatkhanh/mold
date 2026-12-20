@@ -16,21 +16,20 @@
 
 - **One Zod schema, validated twice:** Shared `features/<f>/schema.ts` validates on both client and server. Server result is authoritative.
 - **Trivial forms (1–3 fields, no live/dynamic fields):** React Aria `<Form>` + `useActionState` + Server Action.
-- **Everything else:** TanStack Form through `src/lib/form.ts` (`useActionForm`) and `src/components/ui/form/*`.
-  - `@tanstack/react-form` is imported **only** in `src/lib/form.ts` and `src/components/ui/form/**`.
-  - Ban `react-hook-form`, `@hookform/*`, and `formik`.
+- **Everything else:** Use **`@tanstack/react-form`** directly (`useForm`, `formOptions`, `createFormHook`, etc.) paired with `applyServerErrors` in `src/lib/form.ts` and shared fields in `src/components/ui/form/*`.
+  - Do not install `react-hook-form`, `@hookform/*`, or `formik`.
 
 ## Date & Time (Native ES2026 `Temporal`)
 
 - Use built-in **`globalThis.Temporal`** (native in Node 26+, Chrome 144+, Firefox 139+, Safari 2026, TypeScript 6+/7 `lib`).
 - Do **not** install a polyfill by default (opt-in `@js-temporal/polyfill` only if explicitly targeting legacy Safari).
-- Ban `moment`, `date-fns`, `dayjs`, and `Date` arithmetic.
+- Do not install `moment`, `date-fns`, or `dayjs`, and avoid `Date` arithmetic.
 
 ## Utilities (`es-toolkit`)
 
 - **Native modern JS/TS first:** Prefer native APIs (`Object.groupBy`, `Set.prototype.union`/`intersection`/`difference`, `Array.prototype.at`, `structuredClone`, `toSorted`, `toReversed`, etc.) whenever plain TypeScript is clearer or equivalent.
 - Use `es-toolkit` where native TS lacks clean primitives (`debounce`, `throttle`, `chunk`, `retry`, `isEqual`, `Mutex`, `groupBy` edge cases, etc.).
-- Ban `lodash`, `lodash/*`, and `lodash-es`.
+- Do not install `lodash`, `lodash/*`, or `lodash-es`.
 
 ## Opt-In Data & Auth
 

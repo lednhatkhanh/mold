@@ -17,7 +17,7 @@ Mold is an Antigravity-first plugin that scaffolds modern **Next.js (App Router,
 |---|---|---|
 | **Runtime & PM** | Latest Node.js LTS, ESM-only, **pnpm 12+** | Resolved at scaffold time (`.nvmrc`, `engines.node`, `packageManager`); pnpm `catalog`, `minimumReleaseAge`, explicit `allowBuilds`, and native `skills` approvals |
 | **Language & Style** | Latest compatible **TypeScript** + `oxlint-tsgolint` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, explicit `.ts`/`.tsx` imports, `#/*` via `package.json` `imports` (no `baseUrl`), **kebab-case** filenames, **`type` over `interface`** (except declaration merging / extensible contracts), **functions over classes** (without banning `class`) |
-| **Lint & Format** | **Oxlint** + **`@shadcn/lint`** + **Oxfmt** | `--type-aware --deny-warnings --format=agent`, `unicorn/filename-case`, `jsx-a11y`, `import/no-cycle`, `no-restricted-imports`, native `sortImports`, and `sortTailwindcss` with `functions: ["cn"]` |
+| **Lint & Format** | **Oxlint** + **`@shadcn/lint`** + **Oxfmt** | `--type-aware --deny-warnings --format=agent`, `nextjs` & `node` plugins, `vitest` on tests, `unicorn/filename-case`, `jsx-a11y`, `import/no-cycle`, `node/no-process-env`, `no-restricted-imports` (installed packages + `src/domain/**` purity), native `sortImports`, and `sortTailwindcss` with `functions: ["cn"]` |
 | **Framework & UI** | **Next.js** (App Router) + React 19 + **Tailwind CSS v4** | `reactCompiler: true` + `experimental.turbopackRustReactCompiler: true` (clean Babel fallback), `logging.browserToTerminal: true`, **`cn`** (replaces `clsx`/`tailwind-merge`), **React Aria** (replaces Radix/Base UI/Headless UI), **`foxact`** (via `src/lib/hooks/index.ts`) |
 | **State, Data & Forms** | RSC + `'use cache'`, **`nuqs`**, **`next-safe-action`**, **TanStack Form**, **Zod 4** | Ordered state hierarchy, direct Zod 4 env validation (`src/env/{server,client}.ts`, no `@t3-oss/env-nextjs`), React Aria `<Form>` + `useActionState` for trivial 1–3 field forms, native ES2026 **`Temporal`**, **`es-toolkit`** (native modern JS/TS first) |
 | **Opt-In Modules** | **Turborepo**, **Drizzle ORM + Kit**, **Better Auth**, **TanStack Query v5**, **Jotai** | Added only when needed. Drizzle uses pnpm 12 native skill + CLI (**no MCP**). Better Auth uses `better-auth/skills` + `llms.txt` (**no MCP** by default). Jotai requires a per-request `<Provider>` |
@@ -85,7 +85,7 @@ A minimal root with mandatory `src/` (or `apps/web/src/` + `packages/*/src/` in 
 
 ```text
 .
-├─ AGENTS.md                     # Slim project rules, state hierarchy, banned imports, Ask vs. Decide
+├─ AGENTS.md                     # Slim project rules, state hierarchy, stack restrictions, Ask vs. Decide
 ├─ .agents/
 │  ├─ hooks.json                 # Antigravity PostToolUse (oxlint/oxfmt) & Stop (verify:fast)
 │  ├─ hooks/{post-edit,on-stop}.ts
