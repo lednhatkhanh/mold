@@ -1,0 +1,69 @@
+# Project Guidelines (Mold v1)
+
+This project follows **Mold v1** standards (Next.js App Router, TypeScript-only, ESM-only, latest Node.js LTS, pnpm 12).
+
+## Commands
+
+- `pnpm verify:fast` — Format check, typecheck, lint, and changed unit tests (run during iteration)
+- `pnpm verify` — Full gate: format check, typecheck, lint, `knip`, tests, `next build`, and Playwright E2E against `next start`
+- `pnpm lint` — `oxlint --type-aware --deny-warnings --format=agent`
+- `pnpm format` — `oxfmt` (let `oxfmt` own formatting, import sorting, and Tailwind class sorting including `cn()`)
+
+## Architecture & Conventions
+
+- **Layout:** Keep root minimal; all application source lives under `src/`.
+- **Naming:** Use **kebab-case** filenames (`file-name.ts`, `react-component.tsx`).
+- **Imports:** Use explicit `.ts`/`.tsx` extensions for relative imports and `#/*` for `src/*` (no `baseUrl`).
+- **Functions first:** Prefer plain functions and ES modules over classes (classes are allowed when idiomatic — not banned).
+- **Types over interfaces:** Default to `type` aliases; use `interface` only for module augmentation / global declaration merging (`*.d.ts`, `declare module`) or intentional extensible contracts / class `implements`.
+- **No generic barrel files:** Only curated facades like `src/lib/hooks/index.ts`.
+- **Pure domain:** `src/domain/**` must not import `react`, `next`, `drizzle-orm`, or `src/server/**`.
+- **Feature boundaries:** Features never import another feature's internals; move shared code to `src/domain/`, `src/lib/`, or `src/components/ui/`. In monorepos, import packages only through `package.json` `exports`.
+- **Server-only & DTOs:** Start every file in `src/server/**` and `src/features/*/server/**` with `import "server-only"`. Never pass raw DB rows directly from RSC to `"use client"`.
+- **Env firewall:** Validate env vars with **Zod 4 directly** in `src/env/server.ts` and `src/env/client.ts` (no `@t3-oss/env-nextjs`). `process.env` is banned outside `src/env/**`.
+- **Errors:** Use `Result<T, E>` (`#/lib/result.ts`) for expected failures and exhaustive `switch` checks. Prefer discriminated unions over multi-boolean state flags.
+- **Explicit return types:** Annotate return types on exported functions in `src/domain/**`, `src/lib/**`, `queries.ts`, and `actions.ts`.
+- **Zero escapes:** No `any`, `!`, `as unknown as`, `@ts-ignore`, uncommented disables, or `console.*` in `src/**`.
+- **Security:** Enforce authz inside `authedAction` middleware and server queries (never rely on `proxy.ts` alone). Ban `dangerouslySetInnerHTML`, `eval`, `new Function`, and unvalidated dynamic `href` schemes.
+
+## UI, State & Data
+
+- **State order of preference:**
+  1. Server data for first render → RSC + Cache Components (`'use cache'`)
+  2. Shareable UI state → URL via `nuqs` (Zod parsers)
+  3. Client-interactive server data → TanStack Query v5 (opt-in)
+  4. Forms → React Aria `<Form>` + `useActionState` (1–3 simple fields), or TanStack Form via `#/lib/form.ts` + `src/components/ui/form/*`
+  5. Truly global client-only UI state → Jotai (opt-in, per-request `<Provider>`, never user data in module atoms)
+  6. Local state → `useState` / `useReducer`
+- **React Compiler:** Do not write manual `useMemo`/`useCallback`/`React.memo` without a justifying comment.
+- **Effects & Suspense:** Avoid `useEffect` for derived state, data fetching, or hydration band-aids. Wrap async RSC, `nuqs`, and `foxact` `noSSR()` reads in explicit `<Suspense>` boundaries.
+- **Cache invalidation:** Use typed cache tags (`revalidateTag` / `updateTag`), never broad `revalidatePath("/")`.
+- **Dates:** Use native ES2026 `Temporal` (`globalThis.Temporal`).
+- **Utilities:** Prefer native modern JS/TS (`Object.groupBy`, `Set` methods, `Array.at`, `structuredClone`) before reaching for `es-toolkit`.
+
+## Banned Imports
+
+| Banned | Use instead |
+|---|---|
+| `lodash`, `lodash/*`, `lodash-es` | Native JS/TS or `es-toolkit` |
+| `moment`, `date-fns`, `dayjs` | Native `Temporal` |
+| `clsx`, `tailwind-merge`, `classnames` | `#/lib/cn.ts` (`cn`) |
+| `@radix-ui/*`, `@base-ui/*`, `@headlessui/*` | `react-aria-components` / `react-aria` |
+| `foxact/*` (outside `src/lib/hooks/**`) | `#/lib/hooks/index.ts` |
+| `usehooks-ts`, `react-use`, `@uidotdev/usehooks` | `#/lib/hooks/index.ts` |
+| `next/router` | `next/navigation` |
+| `zustand`, `redux`, `@reduxjs/toolkit` | RSC / `nuqs` / TanStack Query / Jotai |
+| `react-hook-form`, `@hookform/*`, `formik` | `#/lib/form.ts` (TanStack Form) |
+| `@tanstack/react-form` (outside `src/lib/form.ts`, `src/components/ui/form/**`) | `useActionForm` + field components |
+| `@t3-oss/env-nextjs` | Direct Zod 4 in `src/env/{server,client}.ts` |
+
+## Runtime Debugging & Testing
+
+- **Dev loop:** Use global `next-dev-loop` + `next-devtools` MCP + `agent-browser --enable react-devtools` (`react tree`, `react inspect`, `react suspense`).
+- **E2E:** Use global `playwright-cli` + Playwright Test against `next build && next start` (never `next dev`) with `@axe-core/playwright`.
+- **Test integrity:** Never weaken `expect(...)` assertions, delete tests, or add `.skip`/`.only`/`test.fixme` without explicit user approval and `TEST-INTENT: <reason>`.
+
+## Ask vs. Decide
+
+- **Decide autonomously:** Changes within task scope, focused tests, running `verify:fast` / `verify`, local refactors inside one feature.
+- **Ask first:** New dependencies, opting into Drizzle/Better Auth/Jotai/TanStack Query, destructive DB migrations, breaking route/API changes, or weakening test assertions.

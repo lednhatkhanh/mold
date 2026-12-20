@@ -1,0 +1,116 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "import", "oxc"],
+  "jsPlugins": ["@shadcn/lint"],
+  "rules": {
+    "no-console": "error",
+    "no-process-env": "error",
+    "no-eval": "error",
+    "no-implied-eval": "error",
+    "no-new-func": "error",
+    "import/no-cycle": "error",
+    "unicorn/filename-case": ["error", { "case": "kebabCase" }],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/consistent-type-definitions": ["error", "type"],
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/no-danger": "error",
+    "shadcn/no-arbitrary-values": "error",
+    "shadcn/no-raw-colors": "error",
+    "shadcn/no-unknown-classes": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          { "name": "lodash", "message": "Use native JS/TS or es-toolkit." },
+          { "name": "lodash-es", "message": "Use native JS/TS or es-toolkit." },
+          { "name": "moment", "message": "Use native Temporal (globalThis.Temporal)." },
+          { "name": "date-fns", "message": "Use native Temporal (globalThis.Temporal)." },
+          { "name": "dayjs", "message": "Use native Temporal (globalThis.Temporal)." },
+          { "name": "clsx", "message": "Use #/lib/cn.ts." },
+          { "name": "tailwind-merge", "message": "Use #/lib/cn.ts." },
+          { "name": "classnames", "message": "Use #/lib/cn.ts." },
+          { "name": "usehooks-ts", "message": "Use #/lib/hooks/index.ts." },
+          { "name": "react-use", "message": "Use #/lib/hooks/index.ts." },
+          { "name": "@uidotdev/usehooks", "message": "Use #/lib/hooks/index.ts." },
+          { "name": "next/router", "message": "Use next/navigation (App Router)." },
+          { "name": "zustand", "message": "Use RSC, nuqs, TanStack Query, foxact, or opt-in Jotai." },
+          { "name": "redux", "message": "Use RSC, nuqs, TanStack Query, foxact, or opt-in Jotai." },
+          { "name": "@reduxjs/toolkit", "message": "Use RSC, nuqs, TanStack Query, foxact, or opt-in Jotai." },
+          { "name": "react-hook-form", "message": "Use #/lib/form.ts (TanStack Form)." },
+          { "name": "formik", "message": "Use #/lib/form.ts (TanStack Form)." },
+          { "name": "@t3-oss/env-nextjs", "message": "Validate env vars with Zod 4 directly in src/env/." },
+          { "name": "@tanstack/react-form", "message": "Import @tanstack/react-form only in src/lib/form.ts and src/components/ui/form/**." }
+        ],
+        "patterns": [
+          { "group": ["lodash/*"], "message": "Use native JS/TS or es-toolkit." },
+          { "group": ["@radix-ui/*", "@base-ui/*", "@headlessui/*"], "message": "Use react-aria-components / react-aria." },
+          { "group": ["@hookform/*"], "message": "Use #/lib/form.ts (TanStack Form)." },
+          { "group": ["foxact/*"], "message": "Import foxact only through src/lib/hooks/index.ts." }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["**/*.d.ts"],
+      "rules": {
+        "typescript/consistent-type-definitions": "off"
+      }
+    },
+    {
+      "files": ["src/env/**/*.ts"],
+      "rules": {
+        "no-process-env": "off"
+      }
+    },
+    {
+      "files": ["scripts/**/*", "**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": ["src/domain/**/*.ts"],
+      "rules": {
+        "typescript/explicit-function-return-type": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "react", "message": "src/domain/** must stay pure TypeScript." },
+              { "name": "drizzle-orm", "message": "src/domain/** must stay pure TypeScript." }
+            ],
+            "patterns": [
+              { "group": ["next", "next/*", "#/server/*", "**/server/**"], "message": "src/domain/** must stay pure TypeScript." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/**/*.ts", "src/features/*/queries.ts", "src/features/*/actions.ts"],
+      "rules": {
+        "typescript/explicit-function-return-type": "error"
+      }
+    },
+    {
+      "files": ["src/lib/hooks/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["src/lib/form.ts", "src/components/ui/form/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ]
+}

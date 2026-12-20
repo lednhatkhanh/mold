@@ -1,0 +1,49 @@
+# Toolchain Reference
+
+## Runtime & Package Manager
+
+- **Node.js:** Always target the latest active Node.js LTS (do not freeze to one version forever). Write the active major to `.nvmrc` and `engines.node` (e.g. `">=26"`).
+- **Module system:** ESM-only — every `package.json` must declare `"type": "module"`.
+- **pnpm:** Latest pnpm 12+, recorded in `packageManager`.
+  - Centralize shared dependency versions in `pnpm-workspace.yaml` under `catalog:`.
+  - Keep supply-chain protections enabled: `minimumReleaseAge: 1440` and an explicit `allowBuilds:` allowlist.
+  - Enable pnpm 12.11+ native dependency skills: `skills: { dirs: [".agents/skills"] }`.
+  - Exact-pin all `0.x`, `beta`, and `rc` packages (`oxfmt`, `@shadcn/lint`, `cn`, `foxact`, `drizzle-orm`, `drizzle-kit`, `better-auth`).
+
+## TypeScript
+
+- Always use the latest TypeScript compatible with `oxlint-tsgolint`.
+- Required flags:
+  - `strict: true`
+  - `noUncheckedIndexedAccess: true`
+  - `exactOptionalPropertyTypes: true`
+  - `verbatimModuleSyntax: true`
+  - `erasableSyntaxOnly: true`
+  - `noImplicitOverride: true`, `noImplicitReturns: true`, `noFallthroughCasesInSwitch: true`, `noPropertyAccessFromIndexSignature: true`, `useUnknownInCatchVariables: true`, `isolatedModules: true`, `noUncheckedSideEffectImports: true`, `allowUnreachableCode: false`
+- Explicit `.ts`/`.tsx` relative extension imports:
+  - Next.js apps (`noEmit: true`, Turbopack): `"allowImportingTsExtensions": true`.
+  - Emitted workspace packages (if any): `"rewriteRelativeImportExtensions": true`.
+- Path imports: use `package.json` `"imports": { "#/*": "./src/*" }`. Never use `baseUrl`.
+
+## React Compiler
+
+- Always enable both `reactCompiler: true` and `experimental: { turbopackRustReactCompiler: true }` in `next.config.ts`.
+- Also enable `logging: { browserToTerminal: true }` so browser console errors appear in the dev terminal.
+- **Fallback:** If the Rust React Compiler hits a build bug, remove only `experimental.turbopackRustReactCompiler` and keep `reactCompiler: true`.
+
+## Linter & Formatter (Oxc)
+
+- **Linter:** `oxlint --type-aware --deny-warnings --format=agent` with `oxlint-tsgolint` and `@shadcn/lint` loaded via `jsPlugins`.
+  - Enforce `unicorn/filename-case: ["error", { "case": "kebabCase" }]`.
+  - Enforce `typescript/consistent-type-definitions: ["error", "type"]` (disabled for `**/*.d.ts`).
+  - Enforce `jsx-a11y`, `import/no-cycle`, `no-console`, `no-process-env` (except `src/env/**`), and `no-restricted-imports`.
+  - Enforce zero escapes: no `any`, `!`, `as unknown as`, `@ts-ignore`, or uncommented disables.
+- **Formatter:** `oxfmt` configured in `oxfmt.config.ts` (never CLI formatting flags).
+  - Enable `sortImports`.
+  - Enable `sortTailwindcss` with `stylesheet: "src/app/globals.css"` and `functions: ["cn"]`.
+  - Do not run Prettier alongside `oxfmt`.
+
+## Repo Hygiene
+
+- **Lefthook:** Run format + lint on staged files (`pre-commit`), typecheck + changed unit tests (`pre-push`).
+- **knip:** Run inside `pnpm verify` to catch unused files, exports, and dependencies.

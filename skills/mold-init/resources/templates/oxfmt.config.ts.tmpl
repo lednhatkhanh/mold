@@ -1,0 +1,13 @@
+import { defineConfig } from "oxfmt";
+
+export default defineConfig({
+  sortImports: {
+    order: "asc",
+    ignoreCase: true,
+    newlinesBetween: false,
+  },
+  sortTailwindcss: {
+    stylesheet: "src/app/globals.css",
+    functions: ["cn"],
+  },
+});

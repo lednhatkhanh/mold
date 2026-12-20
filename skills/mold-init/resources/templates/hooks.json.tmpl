@@ -1,0 +1,25 @@
+{
+  "post-edit-lint": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/post-edit.ts",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "stop-verify-fast": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/on-stop.ts",
+        "timeout": 60
+      }
+    ]
+  }
+}

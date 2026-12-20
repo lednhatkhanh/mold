@@ -1,0 +1,11 @@
+{
+  "name": "mold",
+  "displayName": "Mold",
+  "version": "1.0.0",
+  "description": "Antigravity-first Next.js (TypeScript) project blueprint, strict toolchain configurator, global-aware skill orchestrator, and upstream refresh workflow.",
+  "suggestedPrompts": [
+    "Initialize this project with mold",
+    "Audit this repository against mold standards",
+    "Run mold-refresh to check versions, docs, and best practices"
+  ]
+}

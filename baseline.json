@@ -1,0 +1,623 @@
+{
+  "generatedAt": "2026-12-20T15:11:26.861Z",
+  "nodeLts": {
+    "url": "https://nodejs.org/dist/index.json",
+    "version": "v26.15.1",
+    "major": 26,
+    "codename": "Lithium",
+    "date": "2026-12-17"
+  },
+  "packages": {
+    "pnpm": {
+      "name": "pnpm",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "12.30.1"
+      }
+    },
+    "typescript": {
+      "name": "typescript",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "7.1.2"
+      }
+    },
+    "next": {
+      "name": "next",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "16.5.3"
+      },
+      "hasSkillsHint": false
+    },
+    "react": {
+      "name": "react",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "19.3.1"
+      }
+    },
+    "react-dom": {
+      "name": "react-dom",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "19.3.1"
+      }
+    },
+    "turbo": {
+      "name": "turbo",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "2.11.17"
+      },
+      "hasSkillsHint": false
+    },
+    "oxlint": {
+      "name": "oxlint",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "1.98.0"
+      },
+      "hasSkillsHint": false
+    },
+    "oxlint-tsgolint": {
+      "name": "oxlint-tsgolint",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "7.1.2000"
+      }
+    },
+    "oxfmt": {
+      "name": "oxfmt",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.83.0"
+      }
+    },
+    "@shadcn/lint": {
+      "name": "@shadcn/lint",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.2.5"
+      }
+    },
+    "cn": {
+      "name": "cn",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.5.2"
+      }
+    },
+    "tailwindcss": {
+      "name": "tailwindcss",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "4.3.5"
+      }
+    },
+    "react-aria-components": {
+      "name": "react-aria-components",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "1.23.0"
+      },
+      "hasSkillsHint": false
+    },
+    "react-aria": {
+      "name": "react-aria",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "3.54.0"
+      },
+      "hasSkillsHint": false
+    },
+    "foxact": {
+      "name": "foxact",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.3.14"
+      }
+    },
+    "jotai": {
+      "name": "jotai",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "3.1.0"
+      }
+    },
+    "next-safe-action": {
+      "name": "next-safe-action",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "8.7.4"
+      },
+      "hasSkillsHint": false
+    },
+    "nuqs": {
+      "name": "nuqs",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "2.10.3"
+      },
+      "hasSkillsHint": false
+    },
+    "es-toolkit": {
+      "name": "es-toolkit",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "1.54.0"
+      },
+      "hasSkillsHint": false
+    },
+    "drizzle-orm": {
+      "name": "drizzle-orm",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.45.4",
+        "rc": "1.0.0-rc.6"
+      }
+    },
+    "drizzle-kit": {
+      "name": "drizzle-kit",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.31.11",
+        "rc": "1.0.0-rc.6"
+      },
+      "hasSkillsHint": false
+    },
+    "@tanstack/react-form": {
+      "name": "@tanstack/react-form",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "1.33.6"
+      },
+      "hasSkillsHint": false
+    },
+    "@tanstack/react-query": {
+      "name": "@tanstack/react-query",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "5.108.9"
+      },
+      "hasSkillsHint": false
+    },
+    "zod": {
+      "name": "zod",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "4.6.7"
+      }
+    },
+    "better-auth": {
+      "name": "better-auth",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "1.7.31"
+      },
+      "hasSkillsHint": false
+    },
+    "vitest": {
+      "name": "vitest",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "5.1.2"
+      }
+    },
+    "@playwright/test": {
+      "name": "@playwright/test",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "1.66.1"
+      }
+    },
+    "knip": {
+      "name": "knip",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "6.57.0"
+      }
+    },
+    "lefthook": {
+      "name": "lefthook",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "2.3.3"
+      }
+    }
+  },
+  "docs": {
+    "pnpm-agent-skills": {
+      "id": "pnpm-agent-skills",
+      "url": "https://pnpm.io/agent-skills",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "8951d57f60fda318"
+    },
+    "pnpm-supply-chain": {
+      "id": "pnpm-supply-chain",
+      "url": "https://pnpm.io/supply-chain-security",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "5b90777e93bd64e1"
+    },
+    "nextjs-llms": {
+      "id": "nextjs-llms",
+      "url": "https://nextjs.org/docs/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "3f83afc56bba8243"
+    },
+    "nextjs-ai-agents": {
+      "id": "nextjs-ai-agents",
+      "url": "https://nextjs.org/docs/app/guides/ai-agents.md",
+      "status": 200,
+      "lastUpdated": "2026-12-15",
+      "hash": "121045ba37f2725b"
+    },
+    "nextjs-react-introspection": {
+      "id": "nextjs-react-introspection",
+      "url": "https://nextjs.org/docs/app/guides/ai-agents/react-introspection.md",
+      "status": 200,
+      "lastUpdated": "2026-12-15",
+      "hash": "db8c4ed532d7a355"
+    },
+    "nextjs-mcp": {
+      "id": "nextjs-mcp",
+      "url": "https://nextjs.org/docs/app/guides/mcp.md",
+      "status": 200,
+      "lastUpdated": "2026-10-02",
+      "hash": "5c28f27431d38edb"
+    },
+    "nextjs-react-compiler": {
+      "id": "nextjs-react-compiler",
+      "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/reactCompiler.md",
+      "status": 200,
+      "lastUpdated": "2026-10-02",
+      "hash": "983263cc35ad30a6"
+    },
+    "nextjs-agent-rules": {
+      "id": "nextjs-agent-rules",
+      "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/agentRules.md",
+      "status": 200,
+      "lastUpdated": "2026-11-14",
+      "hash": "7703cca68872841e"
+    },
+    "turborepo-ai": {
+      "id": "turborepo-ai",
+      "url": "https://turborepo.dev/docs/guides/ai.md",
+      "status": 200,
+      "lastUpdated": "2026-12-18",
+      "hash": "44428b3d859d06bd"
+    },
+    "turborepo-llms": {
+      "id": "turborepo-llms",
+      "url": "https://turborepo.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "5fd390738917cd03"
+    },
+    "oxc-llms": {
+      "id": "oxc-llms",
+      "url": "https://oxc.rs/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "96bc5d1d182d7e31"
+    },
+    "oxc-coding-agents": {
+      "id": "oxc-coding-agents",
+      "url": "https://oxc.rs/docs/guide/usage/coding-agents.html",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "21ec1a1de98958ef"
+    },
+    "oxc-oxfmt": {
+      "id": "oxc-oxfmt",
+      "url": "https://oxc.rs/docs/guide/usage/formatter.html",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "f744a7fb396ddab6"
+    },
+    "oxc-type-aware": {
+      "id": "oxc-type-aware",
+      "url": "https://oxc.rs/docs/guide/usage/linter/type-aware.html",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "8ea326f1e633fd2f"
+    },
+    "tailwind-theme": {
+      "id": "tailwind-theme",
+      "url": "https://tailwindcss.com/docs/theme",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "d41b546d2a89e197"
+    },
+    "shadcn-lint-readme": {
+      "id": "shadcn-lint-readme",
+      "url": "https://raw.githubusercontent.com/shadcn-ui/lint/main/README.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "4574848d08a059f6"
+    },
+    "shadcn-lint-setup": {
+      "id": "shadcn-lint-setup",
+      "url": "https://raw.githubusercontent.com/shadcn-ui/lint/main/SETUP.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "e3fd0ca2ba80b383"
+    },
+    "shadcn-cn-readme": {
+      "id": "shadcn-cn-readme",
+      "url": "https://raw.githubusercontent.com/shadcn-ui/cn/main/README.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "032db18a360a3815"
+    },
+    "react-aria-ai": {
+      "id": "react-aria-ai",
+      "url": "https://react-aria.adobe.com/ai",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "7e7446c8fc6049f7"
+    },
+    "react-aria-llms": {
+      "id": "react-aria-llms",
+      "url": "https://react-aria.adobe.com/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "bf494fbd75dc316a"
+    },
+    "foxact-readme": {
+      "id": "foxact-readme",
+      "url": "https://raw.githubusercontent.com/SukkaW/foxact/master/packages/foxact/README.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "fa39afe76932550c"
+    },
+    "jotai-nextjs": {
+      "id": "jotai-nextjs",
+      "url": "https://raw.githubusercontent.com/pmndrs/jotai/main/docs/guides/nextjs.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "1e8f406a197e564d"
+    },
+    "es-toolkit-ai": {
+      "id": "es-toolkit-ai",
+      "url": "https://es-toolkit.dev/ai-integration.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "18991f6ddaa74eb6"
+    },
+    "es-toolkit-llms": {
+      "id": "es-toolkit-llms",
+      "url": "https://es-toolkit.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "8209f5716acf1d94"
+    },
+    "next-safe-action-skills": {
+      "id": "next-safe-action-skills",
+      "url": "https://next-safe-action.dev/docs/ai-skills",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "24f0d5d6142afe3e"
+    },
+    "next-safe-action-llms": {
+      "id": "next-safe-action-llms",
+      "url": "https://next-safe-action.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "7e1c68eeb1ee4232"
+    },
+    "nuqs-llms": {
+      "id": "nuqs-llms",
+      "url": "https://nuqs.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "0364ffaccc0a2e30"
+    },
+    "nuqs-adapters": {
+      "id": "nuqs-adapters",
+      "url": "https://nuqs.dev/docs/adapters.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "58a4a4e7fe55aa95"
+    },
+    "drizzle-agents": {
+      "id": "drizzle-agents",
+      "url": "https://orm.drizzle.team/docs/agents",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "bfde5174ab132ba2"
+    },
+    "drizzle-kit-skills": {
+      "id": "drizzle-kit-skills",
+      "url": "https://orm.drizzle.team/docs/drizzle-kit-skills",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "56b22a3e0a77f119"
+    },
+    "drizzle-mcp": {
+      "id": "drizzle-mcp",
+      "url": "https://orm.drizzle.team/docs/drizzle-kit-mcp",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "2b2ab37d3a4bef86"
+    },
+    "drizzle-llms": {
+      "id": "drizzle-llms",
+      "url": "https://orm.drizzle.team/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "455a7b8d9c861dc2"
+    },
+    "better-auth-skills": {
+      "id": "better-auth-skills",
+      "url": "https://better-auth.com/docs/ai-resources/skills",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "860f38132fd63ead"
+    },
+    "better-auth-mcp": {
+      "id": "better-auth-mcp",
+      "url": "https://better-auth.com/docs/ai-resources/mcp",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "d93c3bd6574f3412"
+    },
+    "better-auth-llms": {
+      "id": "better-auth-llms",
+      "url": "https://better-auth.com/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "4675f68f0f4991c0"
+    },
+    "tanstack-form-ssr": {
+      "id": "tanstack-form-ssr",
+      "url": "https://raw.githubusercontent.com/TanStack/form/main/docs/framework/react/guides/ssr.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "026cc66dfbe9d1f4"
+    },
+    "tanstack-intent": {
+      "id": "tanstack-intent",
+      "url": "https://raw.githubusercontent.com/TanStack/intent/main/README.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "f21fa407b552df35"
+    },
+    "zod-llms": {
+      "id": "zod-llms",
+      "url": "https://zod.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "f032836d3ad03d07"
+    },
+    "vitest-llms": {
+      "id": "vitest-llms",
+      "url": "https://vitest.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "65a66e9765225ce5"
+    },
+    "playwright-cli-skills": {
+      "id": "playwright-cli-skills",
+      "url": "https://playwright.dev/agent-cli/skills",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "4443cd883ffa0888"
+    },
+    "playwright-agents": {
+      "id": "playwright-agents",
+      "url": "https://playwright.dev/docs/test-agents",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "dfd472152c1c4329"
+    },
+    "lefthook-llms": {
+      "id": "lefthook-llms",
+      "url": "https://lefthook.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "611bb0a5c15581f4"
+    }
+  },
+  "globalSkills": {
+    "names": [
+      "a11y-debugging",
+      "access-protected-vercel-deployment",
+      "ai-gateway",
+      "ai-sdk",
+      "auth",
+      "bootstrap",
+      "botid",
+      "build-agents",
+      "cdn-caching",
+      "chat-sdk",
+      "chrome-devtools",
+      "chrome-extensions",
+      "client-side-security",
+      "code-to-design",
+      "context7-mcp",
+      "cookie-debugging",
+      "create-a-backend",
+      "custom-metrics",
+      "daemons",
+      "debug-optimize-lcp",
+      "deployments-cicd",
+      "design-critique",
+      "design-md",
+      "design-to-code",
+      "docker-build-strategies",
+      "docker-compose-patterns",
+      "docker-destructive-guardrails",
+      "docker-docs",
+      "docker-project-foundations",
+      "domains",
+      "drawio",
+      "edit-design",
+      "env-vars",
+      "eve",
+      "explore-designs",
+      "finding-google-skills",
+      "flags-sdk",
+      "gcalendar",
+      "gcloud",
+      "gdocs",
+      "gdrive",
+      "gmail",
+      "go",
+      "go-spec-reviewer",
+      "google-cloud-recipe-auth",
+      "google-cloud-recipe-onboarding",
+      "gsheets",
+      "gslides",
+      "inspect-in-devtools",
+      "is-agentic",
+      "knowledge-update",
+      "marketplace",
+      "memory-leak-debugging",
+      "microfrontends",
+      "modern-web-guidance",
+      "next-bundle-optimizer",
+      "next-dev-loop",
+      "next-performance",
+      "node",
+      "offload-to-sandbox",
+      "playwright-cli",
+      "postgres",
+      "queues",
+      "react-best-practices",
+      "refactor-module",
+      "retrieving-developer-knowledge",
+      "routing-middleware",
+      "runtime-cache",
+      "rust-best-practices",
+      "rust-review",
+      "slide-decks",
+      "stitch-plugin",
+      "terraform-search-import",
+      "terraform-style-guide",
+      "terraform-test",
+      "troubleshooting",
+      "typescript-magician",
+      "vercel-agent",
+      "vercel-cli",
+      "vercel-composition-patterns",
+      "vercel-connect",
+      "vercel-firewall",
+      "vercel-flags",
+      "vercel-functions",
+      "vercel-sandbox",
+      "vercel-schedules",
+      "vercel-services",
+      "vercel-storage",
+      "vercel-tracing",
+      "verification",
+      "visual-boards",
+      "web-design-guidelines",
+      "workflow"
+    ],
+    "duplicates": []
+  }
+}
