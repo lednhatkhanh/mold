@@ -1,0 +1,97 @@
+# Changelog
+
+All notable changes to **Mold** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [1.3.0] — 2026-12-23
+
+### Added
+- **Deterministic CLIs (zero runtime dependencies, native Node 26+ TypeScript):**
+  - `scripts/scaffold.ts` (`pnpm scaffold`): Deterministically scaffolds single-app or Turborepo monorepo Mold projects (`.nvmrc`, `package.json`, `pnpm-workspace.yaml`, configs, hooks, app starters, golden UI primitives, and global-skill-aware project skill commands).
+  - `scripts/audit-project.ts` (`pnpm audit`): Automated <200ms Mold v1.3 rule & boundary auditor (global/project skill overlaps, banned deps, exact-pinned `0.x`/`rc` checks, strict `tsconfig.json` flags, `next.config.ts`, `AGENTS.md` size, `playwright.config.ts` production server check, missing `import "server-only"`, cross-feature deep imports, `as unknown as`, unjustified manual memoization, generic `index.ts` barrels).
+  - `scripts/smoke-test.ts` (`pnpm test:smoke`): End-to-end verification suite that scaffolds a fresh app into a temp directory and proves `pnpm install`, `oxfmt --check`, `tsc --noEmit`, `oxlint --type-aware --deny-warnings`, `knip`, `vitest`, `verify:fast`, `next build`, lifecycle hook tests, and `audit-project.ts` all pass with zero errors.
+- **Complete boilerplate templates under `skills/mold-init/resources/templates/`:**
+  - `globals.css.tmpl` (Tailwind CSS v4 `@theme inline` semantic design tokens), `postcss.config.mjs.tmpl`, `vitest.config.ts.tmpl`, `playwright.config.ts.tmpl` (pre-wired to `pnpm build && pnpm start`), `e2e-home.spec.ts.tmpl` (`@axe-core/playwright`), `knip.json.tmpl`, `lefthook.yml.tmpl`, `gitignore.tmpl`, `tsconfig.base.json.tmpl`, `src-starters/app-layout.tsx` (`NuqsAdapter`), `src-starters/app-page.tsx`, `src-starters/env.d.ts`, `src-starters/result.test.ts`, and `src-starters/form.test.ts`.
+- **3 Golden React Aria + Tailwind v4 + TanStack Form UI starters** (opt-out via `--minimal`):
+  - `src/components/ui/button.tsx`
+  - `src/components/ui/text-field.tsx`
+  - `src/components/ui/form/form-text-field.tsx`
+- **Better Auth starter templates** under `skills/mold-add-auth/resources/` (`auth.ts.tmpl`, `safe-action-authed.ts.tmpl`).
+- **Plugin manifest polish:** Added `author`, `repository`, `logo` (`assets/logo.svg`), and bumped `plugin.json` to `1.3.0`.
+
+### Changed
+- **Antigravity lifecycle hooks redesigned (`hooks.json.tmpl`, `post-edit.ts`, `on-stop.ts`):**
+  - `PostToolUse` (`post-edit.ts`) no longer mutates files mid-turn (eliminating stale `edit_file` target mismatches and 15s type-aware timeout risks). It now records edited file paths into a per-conversation dirty marker under `artifactDirectoryPath/scratch/` in <5ms and ignores failed tool calls (`payload.error`).
+  - `Stop` (`on-stop.ts`) skips `verify:fast` immediately on clean Q&A / planning turns (no files edited) and batches `oxlint --fix` + `oxfmt` + `pnpm -s verify:fast` once at turn end when files were modified.
+  - Fixed `on-stop.ts` workspace root fallback (`payload.cwd ?? payload.workspacePaths?.[0] ?? dirname(process.cwd())`).
+- **Oxlint & `@shadcn/lint` template upgraded (`.oxlintrc.json.tmpl`):**
+  - Enabled all 6 upstream `@shadcn/lint` rules (`no-restyle` with `allow: ["layout"]`, `no-raw-colors`, `no-arbitrary-values` with `allow: ["layout"]`, `no-inline-styles`, `require-static-classes`, `no-unknown-classes`) plus the required `**/src/components/ui/**/*.{ts,tsx}` override disabling `no-restyle`, `no-arbitrary-values`, and `require-static-classes`.
+  - Added client→server import restriction on `**/src/components/**/*.{ts,tsx}` banning `#/server/*`, `**/server/**`, and `#/env/server*`.
+  - Prefixed all config/script/e2e/ignore globs with `**/` for full Turborepo monorepo compatibility.
+- **Next.js 16.5 & TypeScript config templates:**
+  - `next.config.ts.tmpl` now enables `cacheComponents: true` and `partialPrefetching: true` so `'use cache'` works out of the box, and documents `babel-plugin-react-compiler` for the non-Rust fallback.
+  - `tsconfig.json.tmpl` includes `*.config.ts`, `scripts/**/*.ts`, `.agents/hooks/**/*.ts`, `e2e/**/*.{ts,tsx}`, and `.next/dev/types/**/*.ts`, plus Next.js's mandatory `allowJs`, `incremental`, `esModuleInterop`, `resolveJsonModule` so `next build` never mutates `tsconfig.json`.
+  - `oxfmt.config.ts.tmpl` parameterizes `sortTailwindcss.stylesheet` for single-app vs. monorepo and ignores build/skill directories.
+  - `turbo.json.tmpl` adds `format:check`, `knip`, `test:changed`, `e2e`, and `verify:fast` tasks.
+- **Upstream drift & global skill scripts:**
+  - `check-global-skills.ts` excludes `plugin:mold` by default (preventing self-drift) and reads `.agents/skills.json`.
+  - `check-upstream.ts` now detects pnpm 12 native skills via jsDelivr's flat file tree (`drizzle-kit` → `["drizzle"]`), tracks GitHub `skillRepos` commit SHAs, fetches Oxc `.md` endpoints instead of noisy VitePress `.html`, and splits machine-local global skills into gitignored `.mold-local.json` so `baseline.json` stays portable.
+  - Refreshed `baseline.json` to latest upstream (`oxlint` `1.99.0`, `oxfmt` `0.84.0`, `jotai` `3.1.1`).
+
+### Fixed
+- **Security — `authedAction` fail-open bug:** `src/lib/safe-action.ts` now throws `ActionError("AUTH_NOT_CONFIGURED")` until `mold-add-auth` wires real session verification (previously passed unauthenticated calls through with `ctx: {}`).
+- **TypeScript — `applyServerErrors` contravariance bug:** Changed `formApi` parameter to a bivariant `ServerErrorMapTarget` method signature so real `@tanstack/react-form` `FormApi` instances pass `strictFunctionTypes`, and fixed nested object/array `validationErrors` dropping.
+- **Next.js — `NEXT_PUBLIC_*` client env inlining:** `src/env/client.ts` now uses dot notation (`process.env.NEXT_PUBLIC_APP_URL`) backed by `src/env/env.d.ts` instead of bracket notation.
+- **pnpm 12.30+ compatibility:** Removed non-empty `skills.dirs` from project `pnpm-workspace.yaml` (pnpm 12 requires `skills.dirs` in global `config.yaml`) and added `allowBuilds: { lefthook: true }` so `pnpm install` does not fail with `ERR_PNPM_IGNORED_BUILDS`.
+- **Fresh-repo `verify:fast` failure:** `test` and `test:changed` now pass `--passWithNoTests` and fall back gracefully when a new repo has no git `HEAD` commit yet.
+
+---
+
+### Upgrading to v1.3.0 (Humans & AI Agents)
+
+#### 1. Updating the Mold Plugin Itself
+If you linked Mold globally (`~/.gemini/config/plugins/mold -> <repo>`):
+```bash
+cd /path/to/mold
+git pull origin main
+pnpm typecheck
+pnpm check:upstream   # optional: verifies zero drift against v1.3.0 baseline
+```
+Antigravity picks up the updated skills automatically on the next turn. If you want the new plugin icon (`assets/logo.svg`) and `1.3.0` metadata to appear in **Customizations → Plugins**, refresh the UI or restart the desktop app.
+
+#### 2. Upgrading an Existing Mold v1.0–v1.2 Project to v1.3.0
+Agents (or developers) upgrading an existing repository should apply these steps in order:
+
+1. **Run the automated auditor** to see your exact gap list:
+   ```bash
+   node <mold-root>/scripts/audit-project.ts --project .
+   ```
+2. **Update Antigravity lifecycle hooks** (copy from `skills/mold-init/resources/templates/`):
+   - Replace `.agents/hooks.json` with `hooks.json.tmpl`.
+   - Replace `.agents/hooks/post-edit.ts` and `.agents/hooks/on-stop.ts`.
+3. **Fix security & form helpers in `src/lib/`:**
+   - In `src/lib/safe-action.ts`: if Better Auth is **not** wired yet, replace `return next({ ctx: {} })` in `authedAction` with `throw new ActionError("AUTH_NOT_CONFIGURED", ...)` so unauthenticated calls fail closed.
+   - In `src/lib/form.ts`: update `applyServerErrors` to accept `ServerErrorMapTarget` (bivariant method signature) and flatten nested `_errors` paths.
+4. **Update `src/env/` for static dot notation:**
+   - Add `src/env/env.d.ts` declaring your `NEXT_PUBLIC_*` keys on `NodeJS.ProcessEnv`.
+   - Update `src/env/client.ts` to read `process.env.NEXT_PUBLIC_*` with dot notation.
+5. **Update toolchain configs:**
+   - `pnpm-workspace.yaml`: remove non-empty `skills.dirs` (move `skills.dirs: [".agents/skills"]` to global `~/.config/pnpm/config.yaml`), add `lefthook: true` under `allowBuilds:`, and exact-pin `"server-only": "0.0.1"` + all `0.x`/`rc` packages in `catalog:`.
+   - `next.config.ts`: add `cacheComponents: true` and `partialPrefetching: true`.
+   - `tsconfig.json`: add `allowJs: true`, `incremental: true`, `esModuleInterop: true`, `resolveJsonModule: true`, and extend `include` with `*.config.ts`, `scripts/**/*.ts`, `.agents/hooks/**/*.ts`, `e2e/**/*.{ts,tsx}`, and `.next/dev/types/**/*.ts`.
+   - `.oxlintrc.json`: enable the full 6-rule `@shadcn/lint` policy, add the `**/src/components/ui/**/*.{ts,tsx}` override, add the `**/src/components/**/*.{ts,tsx}` server-import restriction, and prefix globs with `**/` if using Turborepo.
+   - `package.json`: update `test` to `vitest run --passWithNoTests` and `test:changed` to fall back when `HEAD` does not exist yet.
+6. **Verify:**
+   ```bash
+   pnpm format && pnpm verify:fast
+   node <mold-root>/scripts/audit-project.ts --project .
+   ```
+
+---
+
+## [1.0.0] — 2026-12-20
+
+- Initial release of the Mold Antigravity plugin (`mold-init`, `mold-add-drizzle`, `mold-add-auth`, `mold-audit`, `mold-refresh`), strict Oxc/TypeScript/Next.js templates, `scripts/check-global-skills.ts`, and `scripts/check-upstream.ts`.

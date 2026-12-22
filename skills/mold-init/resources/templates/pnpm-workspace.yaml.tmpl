@@ -7,14 +7,11 @@ packages:
 minimumReleaseAge: 1440
 
 # Explicit allowlist for dependency lifecycle scripts.
-allowBuilds: {}
+allowBuilds:
+  lefthook: true
 
-# pnpm 12.11+ native dependency agent skills.
-skills:
-  dirs:
-    - ".agents/skills"
-
-# Approve native dependency skills here (or run `pnpm approve <pkg>`).
+# Approve pnpm 12 native dependency skills here (or run `pnpm approve <pkg>`).
+# Note: configure `skills.dirs` in global pnpm config.yaml (projects may only set `skills.dirs: []` to disable).
 # Example (only when Drizzle is installed — never combine with `drizzle-kit skills`):
 # permissions:
 #   drizzle-kit:

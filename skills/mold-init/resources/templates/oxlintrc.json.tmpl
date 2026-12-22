@@ -9,7 +9,16 @@
     "typeAware": true,
     "reportUnusedDisableDirectives": "error"
   },
-  "ignorePatterns": [".next/**", "out/**", "coverage/**", "next-env.d.ts", ".agents/skills/**"],
+  "ignorePatterns": [
+    "**/.next/**",
+    "**/out/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/next-env.d.ts",
+    ".agents/skills/**",
+    "playwright-report/**",
+    "test-results/**"
+  ],
   "settings": {
     "shadcn": {
       "ui": "#/components/ui"
@@ -37,8 +46,11 @@
     "react/exhaustive-deps": "error",
     "react/no-danger": "error",
     "react/jsx-no-script-url": "error",
-    "shadcn/no-arbitrary-values": "error",
+    "shadcn/no-restyle": ["error", { "allow": ["layout"] }],
     "shadcn/no-raw-colors": "error",
+    "shadcn/no-arbitrary-values": ["error", { "allow": ["layout"] }],
+    "shadcn/no-inline-styles": "error",
+    "shadcn/require-static-classes": "error",
     "shadcn/no-unknown-classes": "error",
     "no-restricted-imports": [
       "error",
@@ -61,13 +73,42 @@
       }
     },
     {
-      "files": ["**/src/env/**/*.ts", "*.config.{ts,mjs,js}"],
+      "files": ["**/src/components/ui/**/*.{ts,tsx}"],
+      "rules": {
+        "shadcn/no-restyle": "off",
+        "shadcn/no-arbitrary-values": "off",
+        "shadcn/require-static-classes": "off"
+      }
+    },
+    {
+      "files": ["**/src/components/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "next/router", "message": "Use next/navigation (App Router)." },
+              { "name": "next/head", "message": "Use the App Router Metadata API instead of next/head." }
+            ],
+            "patterns": [
+              { "group": ["foxact", "foxact/*"], "message": "Import foxact only through #/lib/hooks/index.ts." },
+              {
+                "group": ["#/server/*", "**/server/**", "#/env/server*"],
+                "message": "UI components must not import server-only modules."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/env/**/*.ts", "**/*.config.{ts,mjs,js}"],
       "rules": {
         "node/no-process-env": "off"
       }
     },
     {
-      "files": ["scripts/**/*", "e2e/**/*.{ts,tsx}"],
+      "files": ["**/scripts/**/*", "**/e2e/**/*.{ts,tsx}", ".agents/hooks/**/*.ts"],
       "rules": {
         "no-console": "off",
         "node/no-process-env": "off"

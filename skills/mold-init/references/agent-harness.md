@@ -5,8 +5,8 @@
 - `AGENTS.md`: Concise project rules, architecture summary, state hierarchy, banned imports, commands, and Ask vs. Decide boundary. Keep well under Antigravity's 24 KB per-file rule cap.
 - **No `CLAUDE.md` shim** in v1 (deferred).
 - `.agents/hooks.json`: Antigravity lifecycle hooks using camelCase protojson payloads:
-  - `PostToolUse` (`edit_file|write_file`) → `node ./hooks/post-edit.ts` (runs `oxlint --fix` + `oxfmt` on the edited file).
-  - `Stop` → `node ./hooks/on-stop.ts` (guarded by `continuationActive` and `terminationReason === "NO_TOOL_CALL"`, runs `pnpm -s verify:fast`).
+  - `PostToolUse` (`edit_file|write_file`) → `node ./hooks/post-edit.ts` (<5ms: records edited file paths into a per-conversation dirty marker under `artifactDirectoryPath/scratch/` without mutating files mid-turn, preventing stale `edit_file` targets).
+  - `Stop` → `node ./hooks/on-stop.ts` (guarded by `continuationActive`, `terminationReason === "NO_TOOL_CALL"`, and the dirty marker so pure Q&A/planning turns stay instant; batches `oxlint --fix` + `oxfmt` on touched files and runs `pnpm -s verify:fast`).
 
 ## Global vs. Project Skills
 

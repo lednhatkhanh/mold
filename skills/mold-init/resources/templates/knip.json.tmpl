@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/env/{server,client}.ts",
+    "src/lib/{cn,form,result,safe-action}.ts",
+    "src/lib/hooks/index.ts",
+    "src/components/ui/**/*.{ts,tsx}"
+  ],
+  "ignore": [".agents/**"],
+  "ignoreDependencies": ["@tanstack/react-form", "es-toolkit", "lefthook", "react-aria"]
+}

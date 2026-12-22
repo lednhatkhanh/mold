@@ -6,8 +6,8 @@ Mold is an Antigravity-first plugin that scaffolds modern **Next.js (App Router,
 
 - **Zero rule pollution:** Progressive-disclosure **Skills** only — no global `rules/AGENTS.md` — so your Go, Rust, Terraform, or legacy repos stay completely untouched.
 - **Global-skill aware:** Scans your global and plugin skills before running `pnpm dlx skills add ... -p -y`, preventing duplicate skills across your machine and projects.
-- **Tool-enforced correctness:** Strict TypeScript (`.ts`/`.tsx` imports, `erasableSyntaxOnly`, `type` over `interface`), `oxlint --type-aware --deny-warnings --format=agent`, `oxfmt` (`sortImports` + `sortTailwindcss` with `functions: ["cn"]`), `@shadcn/lint`, and Antigravity-native `.agents/hooks.json`.
-- **Built to stay fresh:** On-demand `mold-refresh` tracks Node.js LTS, **29 npm packages**, **42 official AI doc / `llms.txt` endpoints**, pnpm 12 native skills, and ecosystem best practices — always proposing changes for your review before editing Mold.
+- **Tool-enforced correctness:** Strict TypeScript (`.ts`/`.tsx` imports, `erasableSyntaxOnly`, `type` over `interface`), `oxlint --type-aware --deny-warnings --format=agent`, `oxfmt` (`sortImports` + `sortTailwindcss` with `functions: ["cn"]`), full `@shadcn/lint` policy (with `src/components/ui/**` override), and Antigravity-native `.agents/hooks.json` (zero mid-turn file mutation; skips `verify:fast` on pure Q&A turns).
+- **Deterministic CLI + smoke-tested templates:** Zero-dependency Node 26+ TypeScript CLIs (`scaffold.ts`, `audit-project.ts`, `check-upstream.ts`, `smoke-test.ts`) verify every template end-to-end against `oxfmt`, `tsc`, `oxlint --type-aware`, `knip`, `vitest`, and `next build`.
 
 ---
 
@@ -18,7 +18,7 @@ Mold is an Antigravity-first plugin that scaffolds modern **Next.js (App Router,
 | **Runtime & PM** | Latest Node.js LTS, ESM-only, **pnpm 12+** | Resolved at scaffold time (`.nvmrc`, `engines.node`, `packageManager`); pnpm `catalog`, `minimumReleaseAge`, explicit `allowBuilds`, and native `skills` approvals |
 | **Language & Style** | Latest compatible **TypeScript** + `oxlint-tsgolint` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, explicit `.ts`/`.tsx` imports, `#/*` via `package.json` `imports` (no `baseUrl`), **kebab-case** filenames, **`type` over `interface`** (except declaration merging / extensible contracts), **functions over classes** (without banning `class`) |
 | **Lint & Format** | **Oxlint** + **`@shadcn/lint`** + **Oxfmt** | `--type-aware --deny-warnings --format=agent`, `nextjs` & `node` plugins, `vitest` on tests, `unicorn/filename-case`, `jsx-a11y`, `import/no-cycle`, `node/no-process-env`, `no-restricted-imports` (installed packages + `src/domain/**` purity), native `sortImports`, and `sortTailwindcss` with `functions: ["cn"]` |
-| **Framework & UI** | **Next.js** (App Router) + React 19 + **Tailwind CSS v4** | `reactCompiler: true` + `experimental.turbopackRustReactCompiler: true` (clean Babel fallback), `logging.browserToTerminal: true`, **`cn`** (replaces `clsx`/`tailwind-merge`), **React Aria** (replaces Radix/Base UI/Headless UI), **`foxact`** (via `src/lib/hooks/index.ts`) |
+| **Framework & UI** | **Next.js** (App Router) + React 19 + **Tailwind CSS v4** | `cacheComponents: true` + `partialPrefetching: true`, `reactCompiler: true` + `experimental.turbopackRustReactCompiler: true`, `logging.browserToTerminal: true`, **`cn`** (replaces `clsx`/`tailwind-merge`), **React Aria** (with 3 golden UI + form starters), **`foxact`** (via `src/lib/hooks/index.ts`) |
 | **State, Data & Forms** | RSC + `'use cache'`, **`nuqs`**, **`next-safe-action`**, **TanStack Form**, **Zod 4** | Ordered state hierarchy, direct Zod 4 env validation (`src/env/{server,client}.ts`, no `@t3-oss/env-nextjs`), React Aria `<Form>` + `useActionState` for trivial 1–3 field forms, native ES2026 **`Temporal`**, **`es-toolkit`** (native modern JS/TS first) |
 | **Opt-In Modules** | **Turborepo**, **Drizzle ORM + Kit**, **Better Auth**, **TanStack Query v5**, **Jotai** | Added only when needed. Drizzle uses pnpm 12 native skill + CLI (**no MCP**). Better Auth uses `better-auth/skills` + `llms.txt` (**no MCP** by default). Jotai requires a per-request `<Provider>` |
 | **Testing & Hygiene** | **Vitest**, **Playwright CLI**, `@axe-core/playwright`, **`knip`**, **Lefthook** | Two-tier loop (`pnpm verify:fast` vs. `pnpm verify`); E2E always runs against `next build && next start` (never `next dev`); test integrity guard (`TEST-INTENT:`) |
@@ -111,9 +111,12 @@ All scripts in Mold use **native Node 26+ TypeScript** (`erasableSyntaxOnly: tru
 
 ```bash
 pnpm typecheck          # Strict tsc --noEmit across Mold's .ts scripts and hook templates
-pnpm check:skills       # List global skills, flag duplicates & project overlaps (--project <path>)
-pnpm check:upstream     # Diff Node LTS, 29 npm packages, 42 official doc URLs & global skills vs. baseline.json
-pnpm refresh:baseline   # Re-seed baseline.json after you approve and apply updates
+pnpm check:skills       # List global skills (excluding mold self-scan), flag duplicates & project overlaps
+pnpm check:upstream     # Diff Node LTS, 29 npm packages + pnpm native skills, 42 docs, 4 skill repos & local skills
+pnpm refresh:baseline   # Re-seed portable baseline.json + gitignored .mold-local.json after approval
+pnpm scaffold -- --target <dir> --topology single|monorepo  # Deterministic Mold v1.3 project scaffolder
+pnpm audit -- --project <dir>                               # Fast (<200ms) Mold v1.3 rule & boundary auditor
+pnpm test:smoke         # End-to-end smoke test: scaffold -> install -> format -> tsc -> lint -> knip -> vitest -> next build -> hooks -> audit
 ```
 
 **Human-in-the-loop refresh flow:**
@@ -125,7 +128,7 @@ pnpm refresh:baseline   # Re-seed baseline.json after you approve and apply upda
 
 ## Specification & Roadmap
 
-See [SPEC.md](./SPEC.md) for the complete approved v1.2 specification, locked-in decisions, global-vs-project skill matrix, and approved engineering rules.
+See [SPEC.md](./SPEC.md) for the complete approved v1.3 specification, locked-in decisions, global-vs-project skill matrix, and approved engineering rules.
 
 **Planned for v2:**
 - `mold-go` — Next.js + Go BFF blueprint and conventions

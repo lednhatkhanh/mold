@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +37,10 @@ type SkillSource = {
   readonly dir: string;
 };
 
+type SkillsJsonConfig = {
+  readonly entries?: readonly { readonly path?: string }[];
+};
+
 async function listSkillDirs(dir: string): Promise<string[]> {
   try {
     const entries = await readdir(dir, { withFileTypes: true });
@@ -49,7 +53,25 @@ async function listSkillDirs(dir: string): Promise<string[]> {
   }
 }
 
-export async function scanSkills(options: { readonly projectPath?: string | undefined } = {}): Promise<SkillScanReport> {
+async function listDeclaredProjectSkillDirs(projectRoot: string): Promise<string[]> {
+  const dirs = [join(projectRoot, ".agents", "skills")];
+  try {
+    const raw = await readFile(join(projectRoot, ".agents", "skills.json"), "utf8");
+    const parsed = JSON.parse(raw) as SkillsJsonConfig;
+    for (const entry of parsed.entries ?? []) {
+      if (typeof entry.path === "string" && entry.path.length > 0 && !entry.path.startsWith("~")) {
+        dirs.push(resolve(projectRoot, entry.path));
+      }
+    }
+  } catch {
+    // No .agents/skills.json present.
+  }
+  return [...new Set(dirs)];
+}
+
+export async function scanSkills(
+  options: { readonly projectPath?: string | undefined; readonly includeSelf?: boolean | undefined } = {},
+): Promise<SkillScanReport> {
   const home = homedir();
   const sources: SkillSource[] = [
     { origin: "gemini-config-skills", dir: join(home, ".gemini", "config", "skills") },
@@ -60,12 +82,13 @@ export async function scanSkills(options: { readonly projectPath?: string | unde
   try {
     const plugins = await readdir(pluginsDir, { withFileTypes: true });
     for (const plugin of plugins) {
-      if (plugin.isDirectory() || plugin.isSymbolicLink()) {
-        sources.push({
-          origin: `plugin:${plugin.name}`,
-          dir: join(pluginsDir, plugin.name, "skills"),
-        });
-      }
+      if (!plugin.isDirectory() && !plugin.isSymbolicLink()) continue;
+      // Exclude Mold's own skills by default so linking Mold globally never causes self-drift.
+      if (!options.includeSelf && plugin.name === "mold") continue;
+      sources.push({
+        origin: `plugin:${plugin.name}`,
+        dir: join(pluginsDir, plugin.name, "skills"),
+      });
     }
   } catch {
     // Plugins directory missing or unreadable.
@@ -87,13 +110,21 @@ export async function scanSkills(options: { readonly projectPath?: string | unde
 
   const globalDuplicates = globalSkills.filter((skill) => skill.locations.length > 1);
 
-  let projectSkills: ProjectSkillEntry[] = [];
+  const projectSkills: ProjectSkillEntry[] = [];
   let projectOverlapsGlobal: ProjectOverlap[] = [];
   if (options.projectPath) {
     const absProject = resolve(options.projectPath);
-    const projectSkillsDir = join(absProject, ".agents", "skills");
-    const names = await listSkillDirs(projectSkillsDir);
-    projectSkills = names.map((name) => ({ name, path: join(projectSkillsDir, name) }));
+    const projectDirs = await listDeclaredProjectSkillDirs(absProject);
+    const seen = new Set<string>();
+    for (const dir of projectDirs) {
+      const names = await listSkillDirs(dir);
+      for (const name of names) {
+        if (seen.has(name)) continue;
+        seen.add(name);
+        projectSkills.push({ name, path: join(dir, name) });
+      }
+    }
+    projectSkills.sort((a, b) => a.name.localeCompare(b.name));
     projectOverlapsGlobal = projectSkills.flatMap((skill) => {
       const globalLocations = globalMap.get(skill.name);
       if (!globalLocations) return [];
@@ -113,15 +144,19 @@ export async function scanSkills(options: { readonly projectPath?: string | unde
 type ParsedArgs = {
   readonly projectPath: string | undefined;
   readonly json: boolean;
+  readonly includeSelf: boolean;
 };
 
 function parseArgs(argv: readonly string[]): ParsedArgs {
   let projectPath: string | undefined;
   let json = false;
+  let includeSelf = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--json") {
       json = true;
+    } else if (arg === "--include-self") {
+      includeSelf = true;
     } else if (arg === "--project") {
       const next = argv[i + 1];
       if (next) {
@@ -130,7 +165,7 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
       }
     }
   }
-  return { projectPath, json };
+  return { projectPath, json, includeSelf };
 }
 
 function formatMarkdown(report: SkillScanReport): string {
@@ -176,8 +211,8 @@ const isDirectRun =
   process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 
 if (isDirectRun) {
-  const { projectPath, json } = parseArgs(process.argv.slice(2));
-  const report = await scanSkills({ projectPath });
+  const { projectPath, json, includeSelf } = parseArgs(process.argv.slice(2));
+  const report = await scanSkills({ projectPath, includeSelf });
   if (json) {
     console.log(JSON.stringify(report, null, 2));
   } else {
