@@ -1,12 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
   reactCompiler: true,
   logging: {
     browserToTerminal: true,
   },
   experimental: {
-    // Fallback: remove only this flag if the Rust compiler hits a bug; keep reactCompiler: true.
+    // Fallback: if the Rust React Compiler hits a build bug, remove this flag
+    // and install `babel-plugin-react-compiler` as a devDependency while keeping `reactCompiler: true`.
     turbopackRustReactCompiler: true,
   },
 };

@@ -21,11 +21,8 @@ Add Drizzle ORM + `drizzle-kit` cleanly to a Mold project.
 ## Steps
 
 1. Install matching latest `rc` (or stable GA if promoted) versions of `drizzle-orm` and `drizzle-kit` (plus the Postgres driver, e.g. `postgres` or `pg`), exact-pinned in `pnpm-workspace.yaml` `catalog`.
-2. In `pnpm-workspace.yaml`, ensure:
+2. Ensure global pnpm `config.yaml` includes `skills.dirs` (e.g. `.agents/skills`), and in project `pnpm-workspace.yaml` add:
    ```yaml
-   skills:
-     dirs:
-       - ".agents/skills"
    permissions:
      drizzle-kit:
        skills: true

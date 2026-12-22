@@ -25,11 +25,11 @@
   - Emitted workspace packages (if any): `"rewriteRelativeImportExtensions": true`.
 - Path imports: use `package.json` `"imports": { "#/*": "./src/*" }`. Never use `baseUrl`.
 
-## React Compiler
+## React Compiler & Cache Components
 
-- Always enable both `reactCompiler: true` and `experimental: { turbopackRustReactCompiler: true }` in `next.config.ts`.
+- Always enable `cacheComponents: true`, `partialPrefetching: true`, `reactCompiler: true`, and `experimental: { turbopackRustReactCompiler: true }` in `next.config.ts`.
 - Also enable `logging: { browserToTerminal: true }` so browser console errors appear in the dev terminal.
-- **Fallback:** If the Rust React Compiler hits a build bug, remove only `experimental.turbopackRustReactCompiler` and keep `reactCompiler: true`.
+- **Fallback:** If the Rust React Compiler hits a build bug, remove `experimental.turbopackRustReactCompiler`, install `babel-plugin-react-compiler` as a devDependency, and keep `reactCompiler: true`.
 
 ## Linter & Formatter (Oxc)
 

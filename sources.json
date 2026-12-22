@@ -43,9 +43,9 @@
     { "id": "turborepo-ai", "url": "https://turborepo.dev/docs/guides/ai.md", "kind": "markdown" },
     { "id": "turborepo-llms", "url": "https://turborepo.dev/llms.txt", "kind": "markdown" },
     { "id": "oxc-llms", "url": "https://oxc.rs/llms.txt", "kind": "text" },
-    { "id": "oxc-coding-agents", "url": "https://oxc.rs/docs/guide/usage/coding-agents.html", "kind": "html" },
-    { "id": "oxc-oxfmt", "url": "https://oxc.rs/docs/guide/usage/formatter.html", "kind": "html" },
-    { "id": "oxc-type-aware", "url": "https://oxc.rs/docs/guide/usage/linter/type-aware.html", "kind": "html" },
+    { "id": "oxc-coding-agents", "url": "https://oxc.rs/docs/guide/usage/coding-agents.md", "kind": "markdown" },
+    { "id": "oxc-oxfmt", "url": "https://oxc.rs/docs/guide/usage/formatter.md", "kind": "markdown" },
+    { "id": "oxc-type-aware", "url": "https://oxc.rs/docs/guide/usage/linter/type-aware.md", "kind": "markdown" },
     { "id": "tailwind-theme", "url": "https://tailwindcss.com/docs/theme", "kind": "html" },
     { "id": "shadcn-lint-readme", "url": "https://raw.githubusercontent.com/shadcn-ui/lint/main/README.md", "kind": "markdown" },
     { "id": "shadcn-lint-setup", "url": "https://raw.githubusercontent.com/shadcn-ui/lint/main/SETUP.md", "kind": "markdown" },
@@ -76,11 +76,11 @@
     { "id": "lefthook-llms", "url": "https://lefthook.dev/llms.txt", "kind": "text" }
   ],
   "skillRepos": [
-    { "id": "turborepo", "installCmd": "pnpm dlx skills add vercel/turborepo -p -y", "notes": "Monorepo mode only; pair with agentGuidance: true in turbo.json" },
+    { "id": "turborepo", "githubRepo": "vercel/turborepo", "installCmd": "pnpm dlx skills add vercel/turborepo -p -y", "notes": "Monorepo mode only; pair with agentGuidance: true in turbo.json" },
     { "id": "react-aria", "installCmd": "pnpm dlx skills add https://react-aria.adobe.com -p -y", "notes": "Core UI primitive layer" },
-    { "id": "next-safe-action", "installCmd": "pnpm dlx skills add next-safe-action/skills -p --exclude safe-action-forms -y", "notes": "Exclude safe-action-forms; conditionally include better-auth/tanstack-query skills" },
-    { "id": "es-toolkit", "installCmd": "pnpm dlx skills add toss/es-toolkit -p -y", "notes": "Apply native-JS/TS-first restraint rule" },
-    { "id": "better-auth", "installCmd": "pnpm dlx skills add better-auth/skills -p -y", "notes": "Auth projects only; pair with https://better-auth.com/llms.txt" },
+    { "id": "next-safe-action", "githubRepo": "next-safe-action/skills", "installCmd": "pnpm dlx skills add next-safe-action/skills -p --exclude safe-action-forms -y", "notes": "Exclude safe-action-forms; conditionally include better-auth/tanstack-query skills" },
+    { "id": "es-toolkit", "githubRepo": "toss/es-toolkit", "installCmd": "pnpm dlx skills add toss/es-toolkit -p -y", "notes": "Apply native-JS/TS-first restraint rule" },
+    { "id": "better-auth", "githubRepo": "better-auth/skills", "installCmd": "pnpm dlx skills add better-auth/skills -p -y", "notes": "Auth projects only; pair with https://better-auth.com/llms.txt" },
     { "id": "drizzle-kit", "installCmd": "pnpm approve drizzle-kit", "notes": "DB projects only; pnpm 12 native skill — never combine with drizzle-kit skills" }
   ]
 }

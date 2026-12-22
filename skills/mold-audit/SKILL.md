@@ -8,24 +8,24 @@ description: >-
 
 # mold-audit
 
-Audit an existing repository against Mold v1 rules (see `SPEC.md` at the Mold plugin root) and produce a prioritized, read-only gap report before making any edits.
+Audit an existing repository against Mold v1.3 rules (see `SPEC.md` at the Mold plugin root) and produce a prioritized, read-only gap report before making any edits.
 
 ## Steps
 
-1. **Run global/project skill audit:**
+1. **Run the automated Mold auditor (covers skill hygiene, toolchain, boundaries & escapes in <200ms):**
    ```bash
-   node <mold-root>/scripts/check-global-skills.ts --project .
+   node <mold-root>/scripts/audit-project.ts --project .
    ```
-   Flag any project skill in `.agents/skills/` that duplicates an already-global skill, and flag duplicate global skills.
+   This deterministically checks:
+   - Global skill duplicates and project `.agents/skills/` overlaps.
+   - `package.json` (`"type": "module"`, `packageManager`, `#/*` `imports`, banned dependencies, unpinned `0.x`/`rc` specs) and `pnpm-workspace.yaml` (`minimumReleaseAge`, `skills.dirs`, exact-pinned catalog entries).
+   - `tsconfig.json` strict flags (no `baseUrl`), `next.config.ts` (`reactCompiler`, `cacheComponents`), `.oxlintrc.json`, `oxfmt.config.ts`, `AGENTS.md` size (<24 KB), `.agents/hooks.json`, and `playwright.config.ts` (never `next dev`).
+   - Source boundaries under `src/**`: missing `import "server-only"`, cross-feature deep imports, `as unknown as` escapes, unjustified `useMemo`/`useCallback`/`React.memo`, and generic `index.ts` barrel files.
 
-2. **Check every Mold v1 area:**
-   - **Toolchain & runtime:** ESM-only (`"type": "module"`), active Node LTS in `.nvmrc`/`engines.node`, `pnpm` 12 (`packageManager`, `catalog`, `minimumReleaseAge`, `allowBuilds`, `skills.dirs`), exact-pinned `0.x`/`beta`/`rc` packages, `oxlint-tsgolint` alignment.
-   - **TypeScript:** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions` (or `rewriteRelativeImportExtensions`), explicit `.ts`/`.tsx` imports, `#/*` imports (no `baseUrl`).
-   - **Oxc & lint rules:** `oxlint --type-aware --deny-warnings --format=agent`, `nextjs` and `node` plugins, `node/no-process-env` (off in `src/env/**`, root configs, scripts, e2e), `typescript/explicit-module-boundary-types` on public boundaries, `@shadcn/lint` via `jsPlugins`, `unicorn/filename-case` (`kebabCase`), `typescript/consistent-type-definitions: ["error", "type"]` (except `**/*.d.ts`), `oxfmt` (`sortImports` + `sortTailwindcss` with `functions: ["cn"]`), `no-restricted-imports` for installed boundaries (`next/router`, `next/head`, `foxact/*`, pure `src/domain/**`), and check `package.json` for disallowed dependencies (`lodash*`, `moment`/`date-fns`/`dayjs`, `clsx`/`tailwind-merge`/`classnames`, `@radix-ui/*`/`@base-ui/*`/`@headlessui/*`, `react-hook-form`/`formik`, `@t3-oss/env-nextjs`, etc.).
-   - **Layout & boundaries:** Mandatory `src/`, kebab-case filenames, no generic barrel files, pure `src/domain/**`, `import "server-only"` on `src/server/**` and `src/features/*/server/**`, no raw `process.env` outside `src/env/**`, no `console.*` in `src/**`, no cross-feature deep imports.
-   - **React / Next.js:** `reactCompiler: true` + `experimental.turbopackRustReactCompiler: true`, `logging.browserToTerminal: true`, no manual `useMemo`/`useCallback`/`React.memo` without reason, strict `useEffect` discipline, explicit `<Suspense>` boundaries, typed cache tags over `revalidatePath("/")`.
-   - **Security & errors:** Action-level authz, DTO projection, XSS bans, `Result<T, E>` + exhaustive `switch`.
-   - **Agent harness & verification:** Slim `AGENTS.md` (no `CLAUDE.md` shim required in v1), `.agents/hooks.json`, `knip` in `pnpm verify`, E2E against `next build && next start` (never `next dev`).
+2. **Perform high-judgment architectural review** (what static regex/JSON checks cannot prove):
+   - **DTO & authz boundaries:** Are raw DB rows ever passed from RSC to `"use client"`? Does every mutation enforce authentication & resource ownership inside `authedAction` / server queries rather than `proxy.ts` alone?
+   - **React & Next.js discipline:** `useEffect` misuse (derived state, data fetching, hydration band-aids), missing `<Suspense>` around async RSC / `nuqs` / `foxact` `noSSR()`, or broad `revalidatePath("/")` wipes instead of typed cache tags.
+   - **Error & state design:** Expected failures modeled with `Result<T, E>` + exhaustive `switch`, discriminated unions instead of multi-boolean state flags, and state placed in the right tier of Mold's state hierarchy.
 
 3. **Report findings** grouped into:
    - **Critical** (security, boundary violations, broken harness, banned dependencies)

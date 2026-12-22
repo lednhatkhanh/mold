@@ -57,4 +57,5 @@ Wait for the user's decision. Only after approval:
    ```bash
    node <mold-root>/scripts/check-upstream.ts --write-baseline
    ```
-3. Re-run `node <mold-root>/scripts/check-upstream.ts` to confirm zero drift.
+3. Run `pnpm typecheck && pnpm test:smoke` to prove the updated versions and templates scaffold, format, typecheck, lint, test, and `next build` cleanly end-to-end.
+4. Re-run `node <mold-root>/scripts/check-upstream.ts` to confirm zero drift.

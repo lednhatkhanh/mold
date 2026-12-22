@@ -10,7 +10,20 @@
       "dependsOn": ["^build"]
     },
     "lint": {},
+    "format:check": {},
+    "knip": {},
     "test": {},
+    "test:changed": {
+      "cache": false
+    },
+    "e2e": {
+      "dependsOn": ["build"],
+      "cache": false
+    },
+    "verify:fast": {
+      "dependsOn": ["format:check", "typecheck", "lint", "test:changed"],
+      "cache": false
+    },
     "dev": {
       "cache": false,
       "persistent": true

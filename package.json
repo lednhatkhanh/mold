@@ -9,7 +9,10 @@
     "typecheck": "tsc --noEmit",
     "check:skills": "node scripts/check-global-skills.ts",
     "check:upstream": "node scripts/check-upstream.ts",
-    "refresh:baseline": "node scripts/check-upstream.ts --write-baseline"
+    "refresh:baseline": "node scripts/check-upstream.ts --write-baseline",
+    "scaffold": "node scripts/scaffold.ts",
+    "audit": "node scripts/audit-project.ts",
+    "test:smoke": "node scripts/smoke-test.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

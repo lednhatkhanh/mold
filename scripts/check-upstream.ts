@@ -20,10 +20,18 @@ type DocSource = {
   readonly kind: DocKind;
 };
 
+type SkillRepoSource = {
+  readonly id: string;
+  readonly installCmd: string;
+  readonly githubRepo?: string;
+  readonly notes: string;
+};
+
 type SourcesFile = {
   readonly nodeLtsUrl: string;
   readonly packages: readonly PackageSource[];
   readonly docs: readonly DocSource[];
+  readonly skillRepos?: readonly SkillRepoSource[];
 };
 
 type NodeLtsRelease = {
@@ -45,7 +53,7 @@ type PackageSnapshot = {
   readonly name: string;
   readonly pinnedUnstable?: boolean;
   readonly versions?: Record<string, string>;
-  readonly hasSkillsHint?: boolean | null;
+  readonly pnpmSkills?: readonly string[];
   readonly error?: string;
 };
 
@@ -58,15 +66,26 @@ type DocSnapshot = {
   readonly error?: string;
 };
 
-type Snapshot = {
+type SkillRepoSnapshot = {
+  readonly id: string;
+  readonly githubRepo: string;
+  readonly headSha?: string;
+  readonly committedAt?: string;
+  readonly error?: string;
+};
+
+type PortableBaseline = {
   readonly generatedAt: string;
   readonly nodeLts: NodeLtsSnapshot;
   readonly packages: Record<string, PackageSnapshot>;
   readonly docs: Record<string, DocSnapshot>;
-  readonly globalSkills: {
-    readonly names: readonly string[];
-    readonly duplicates: readonly string[];
-  };
+  readonly skillRepos: Record<string, SkillRepoSnapshot>;
+};
+
+type LocalSkillsState = {
+  readonly generatedAt: string;
+  readonly names: readonly string[];
+  readonly duplicates: readonly string[];
 };
 
 type DiffChanges = {
@@ -80,7 +99,7 @@ type DiffChanges = {
         readonly pinnedUnstable: boolean;
         readonly from: Record<string, string>;
         readonly to: Record<string, string>;
-        readonly hasSkillsHint?: { readonly from: boolean | null; readonly to: boolean | null };
+        readonly pnpmSkills?: { readonly from: readonly string[]; readonly to: readonly string[] };
       }
   >;
   readonly docs: Array<
@@ -92,6 +111,18 @@ type DiffChanges = {
         readonly kind: "changed";
         readonly lastUpdated: { readonly from: string | null; readonly to: string | null };
         readonly hash: { readonly from: string | null; readonly to: string | null };
+      }
+  >;
+  readonly skillRepos: Array<
+    | { readonly id: string; readonly kind: "removed" }
+    | { readonly id: string; readonly githubRepo: string; readonly kind: "added"; readonly headSha: string | null }
+    | {
+        readonly id: string;
+        readonly githubRepo: string;
+        readonly kind: "updated";
+        readonly fromSha: string | null;
+        readonly toSha: string;
+        readonly committedAt: string | null;
       }
   >;
   readonly globalSkills: Array<{ readonly added: readonly string[]; readonly removed: readonly string[] }>;
@@ -107,13 +138,26 @@ type DriftReport = {
 
 type NpmRegistryData = {
   readonly "dist-tags"?: Record<string, string>;
-  readonly versions?: Record<string, { readonly skills?: unknown; readonly files?: readonly unknown[] }>;
+};
+
+type JsDelivrFlatResponse = {
+  readonly files?: readonly { readonly name?: string }[];
+};
+
+type GitHubCommitEntry = {
+  readonly sha?: string;
+  readonly commit?: {
+    readonly committer?: {
+      readonly date?: string;
+    };
+  };
 };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = dirname(__dirname);
 const sourcesPath = join(repoRoot, "sources.json");
 const baselinePath = join(repoRoot, "baseline.json");
+const localStatePath = join(repoRoot, ".mold-local.json");
 
 const REQUEST_TIMEOUT_MS = 12_000;
 const CONCURRENCY = 6;
@@ -130,7 +174,7 @@ async function fetchWithTimeout(url: string, headers: Record<string, string> = {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     return await fetch(url, {
-      headers: { "User-Agent": "mold-upstream-checker/1.0", ...headers },
+      headers: { "User-Agent": "mold-upstream-checker/1.3", ...headers },
       signal: controller.signal,
     });
   } finally {
@@ -206,6 +250,25 @@ async function checkNodeLts(url: string): Promise<NodeLtsSnapshot> {
   }
 }
 
+async function detectPnpmNativeSkills(pkgName: string, version: string): Promise<string[]> {
+  try {
+    const url = `https://data.jsdelivr.com/v1/packages/npm/${pkgName}@${encodeURIComponent(version)}?structure=flat`;
+    const res = await fetchWithTimeout(url);
+    if (!res.ok) return [];
+    const data = (await res.json()) as JsDelivrFlatResponse;
+    const found = new Set<string>();
+    for (const file of data.files ?? []) {
+      const match = /^\/skills\/([^/]+)\/SKILL\.md$/i.exec(file.name ?? "");
+      if (match?.[1]) {
+        found.add(match[1]);
+      }
+    }
+    return [...found].sort();
+  } catch {
+    return [];
+  }
+}
+
 async function checkPackage(pkg: PackageSource): Promise<PackageSnapshot> {
   const encoded = encodeURIComponent(pkg.name);
   const url = `https://registry.npmjs.org/${encoded}`;
@@ -225,13 +288,9 @@ async function checkPackage(pkg: PackageSource): Promise<PackageSnapshot> {
     }
 
     if (pkg.checkPnpmSkills) {
-      const targetTag = versions["rc"] ?? versions["latest"];
-      const versionMeta = targetTag ? data.versions?.[targetTag] : undefined;
-      const hasSkillsHint = versionMeta
-        ? Boolean(versionMeta.skills) ||
-          (Array.isArray(versionMeta.files) && versionMeta.files.some((f) => String(f).includes("skill")))
-        : null;
-      return { name: pkg.name, pinnedUnstable: pkg.pinnedUnstable, versions, hasSkillsHint };
+      const targetVersion = versions["rc"] ?? versions["latest"];
+      const pnpmSkills = targetVersion ? await detectPnpmNativeSkills(pkg.name, targetVersion) : [];
+      return { name: pkg.name, pinnedUnstable: pkg.pinnedUnstable, versions, pnpmSkills };
     }
 
     return { name: pkg.name, pinnedUnstable: pkg.pinnedUnstable, versions };
@@ -261,11 +320,53 @@ async function checkDoc(doc: DocSource): Promise<DocSnapshot> {
   }
 }
 
-async function buildSnapshot(sources: SourcesFile): Promise<Snapshot> {
-  const [nodeLts, packageResults, docResults, skillsReport] = await Promise.all([
+async function checkSkillRepo(repo: SkillRepoSource): Promise<SkillRepoSnapshot | null> {
+  if (!repo.githubRepo) return null;
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+  };
+  const token = process.env["GITHUB_TOKEN"];
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  try {
+    const res = await fetchWithTimeout(
+      `https://api.github.com/repos/${repo.githubRepo}/commits?per_page=1`,
+      headers,
+    );
+    if (!res.ok) {
+      return { id: repo.id, githubRepo: repo.githubRepo, error: `HTTP ${res.status}` };
+    }
+    const commits = (await res.json()) as GitHubCommitEntry[];
+    const latest = commits[0];
+    if (!latest?.sha) {
+      return { id: repo.id, githubRepo: repo.githubRepo, error: "No commits returned" };
+    }
+    return {
+      id: repo.id,
+      githubRepo: repo.githubRepo,
+      headSha: latest.sha.slice(0, 12),
+      ...(latest.commit?.committer?.date ? { committedAt: latest.commit.committer.date } : {}),
+    };
+  } catch (err) {
+    return {
+      id: repo.id,
+      githubRepo: repo.githubRepo,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function buildSnapshots(sources: SourcesFile): Promise<{
+  readonly baseline: PortableBaseline;
+  readonly localSkills: LocalSkillsState;
+}> {
+  const githubRepos = (sources.skillRepos ?? []).filter((r) => Boolean(r.githubRepo));
+  const [nodeLts, packageResults, docResults, repoResults, skillsReport] = await Promise.all([
     checkNodeLts(sources.nodeLtsUrl),
     runPool(sources.packages, checkPackage),
     runPool(sources.docs, checkDoc),
+    runPool(githubRepos, checkSkillRepo),
     scanSkills(),
   ]);
 
@@ -275,23 +376,39 @@ async function buildSnapshot(sources: SourcesFile): Promise<Snapshot> {
   const docs: Record<string, DocSnapshot> = {};
   for (const doc of docResults) docs[doc.id] = doc;
 
+  const skillRepos: Record<string, SkillRepoSnapshot> = {};
+  for (const repo of repoResults) {
+    if (repo) skillRepos[repo.id] = repo;
+  }
+
+  const now = new Date().toISOString();
   return {
-    generatedAt: new Date().toISOString(),
-    nodeLts,
-    packages,
-    docs,
-    globalSkills: {
+    baseline: {
+      generatedAt: now,
+      nodeLts,
+      packages,
+      docs,
+      skillRepos,
+    },
+    localSkills: {
+      generatedAt: now,
       names: skillsReport.globalSkills.map((s) => s.name),
       duplicates: skillsReport.globalDuplicates.map((s) => s.name),
     },
   };
 }
 
-function diffSnapshots(baseline: Snapshot, live: Snapshot): DriftReport {
+function diffSnapshots(
+  baseline: PortableBaseline,
+  live: PortableBaseline,
+  prevLocalSkills: LocalSkillsState | null,
+  liveLocalSkills: LocalSkillsState,
+): DriftReport {
   const changes: DiffChanges = {
     nodeLts: [],
     packages: [],
     docs: [],
+    skillRepos: [],
     globalSkills: [],
     errors: [],
   };
@@ -324,17 +441,17 @@ function diffSnapshots(baseline: Snapshot, live: Snapshot): DriftReport {
     }
     const prevVer = JSON.stringify(prev.versions ?? {});
     const currVer = JSON.stringify(curr.versions ?? {});
-    const skillChanged = prev.hasSkillsHint !== curr.hasSkillsHint && curr.hasSkillsHint !== undefined;
-    if (prevVer !== currVer || skillChanged) {
+    const prevSkills = prev.pnpmSkills ?? [];
+    const currSkills = curr.pnpmSkills ?? [];
+    const skillsChanged = JSON.stringify(prevSkills) !== JSON.stringify(currSkills);
+    if (prevVer !== currVer || skillsChanged) {
       changes.packages.push({
         name,
         kind: "updated",
         pinnedUnstable: Boolean(curr.pinnedUnstable),
         from: prev.versions ?? {},
         to: curr.versions ?? {},
-        ...(skillChanged
-          ? { hasSkillsHint: { from: prev.hasSkillsHint ?? null, to: curr.hasSkillsHint ?? null } }
-          : {}),
+        ...(skillsChanged ? { pnpmSkills: { from: prevSkills, to: currSkills } } : {}),
       });
     }
   }
@@ -366,18 +483,55 @@ function diffSnapshots(baseline: Snapshot, live: Snapshot): DriftReport {
     }
   }
 
-  const prevSkills = new Set(baseline.globalSkills.names);
-  const currSkills = new Set(live.globalSkills.names);
-  const addedSkills = [...currSkills].filter((s) => !prevSkills.has(s)).sort();
-  const removedSkills = [...prevSkills].filter((s) => !currSkills.has(s)).sort();
-  if (addedSkills.length > 0 || removedSkills.length > 0) {
-    changes.globalSkills.push({ added: addedSkills, removed: removedSkills });
+  const prevRepos = baseline.skillRepos ?? {};
+  const allRepoIds = new Set([...Object.keys(prevRepos), ...Object.keys(live.skillRepos)]);
+  for (const id of [...allRepoIds].sort()) {
+    const prev = prevRepos[id];
+    const curr = live.skillRepos[id];
+    if (!curr) {
+      changes.skillRepos.push({ id, kind: "removed" });
+      continue;
+    }
+    if (curr.error) {
+      changes.errors.push(`Skill repo ${id} (${curr.githubRepo}): ${curr.error}`);
+      continue;
+    }
+    if (!prev) {
+      changes.skillRepos.push({
+        id,
+        githubRepo: curr.githubRepo,
+        kind: "added",
+        headSha: curr.headSha ?? null,
+      });
+      continue;
+    }
+    if (curr.headSha && prev.headSha !== curr.headSha) {
+      changes.skillRepos.push({
+        id,
+        githubRepo: curr.githubRepo,
+        kind: "updated",
+        fromSha: prev.headSha ?? null,
+        toSha: curr.headSha,
+        committedAt: curr.committedAt ?? null,
+      });
+    }
+  }
+
+  if (prevLocalSkills) {
+    const prevSkills = new Set(prevLocalSkills.names);
+    const currSkills = new Set(liveLocalSkills.names);
+    const addedSkills = [...currSkills].filter((s) => !prevSkills.has(s)).sort();
+    const removedSkills = [...prevSkills].filter((s) => !currSkills.has(s)).sort();
+    if (addedSkills.length > 0 || removedSkills.length > 0) {
+      changes.globalSkills.push({ added: addedSkills, removed: removedSkills });
+    }
   }
 
   const hasDrift =
     changes.nodeLts.length > 0 ||
     changes.packages.length > 0 ||
     changes.docs.length > 0 ||
+    changes.skillRepos.length > 0 ||
     changes.globalSkills.length > 0 ||
     changes.errors.length > 0;
 
@@ -405,16 +559,31 @@ function formatDiffMarkdown(diff: DriftReport): string {
   }
 
   if (diff.changes.packages.length > 0) {
-    lines.push("## Package Version Changes");
+    lines.push("## Package Version & Native Skills Changes");
     for (const item of diff.changes.packages) {
       if (item.kind === "updated") {
         const tag = item.pinnedUnstable ? " [pinned unstable]" : "";
         lines.push(`- **${item.name}**${tag}: \`${JSON.stringify(item.from)}\` → \`${JSON.stringify(item.to)}\``);
-        if (item.hasSkillsHint) {
-          lines.push(`  - pnpm skills hint changed: \`${item.hasSkillsHint.from}\` → \`${item.hasSkillsHint.to}\``);
+        if (item.pnpmSkills) {
+          lines.push(
+            `  - pnpm native skills changed: \`${JSON.stringify(item.pnpmSkills.from)}\` → \`${JSON.stringify(item.pnpmSkills.to)}\``,
+          );
         }
       } else {
         lines.push(`- **${item.name}**: ${item.kind}`);
+      }
+    }
+    lines.push("");
+  }
+
+  if (diff.changes.skillRepos.length > 0) {
+    lines.push("## Official Skill Repository Changes");
+    for (const item of diff.changes.skillRepos) {
+      if (item.kind === "updated") {
+        const dateSuffix = item.committedAt ? ` (${item.committedAt})` : "";
+        lines.push(`- **${item.id}** (\`${item.githubRepo}\`): \`${item.fromSha ?? "none"}\` → \`${item.toSha}\`${dateSuffix}`);
+      } else {
+        lines.push(`- **${item.id}**: ${item.kind}`);
       }
     }
     lines.push("");
@@ -437,7 +606,7 @@ function formatDiffMarkdown(diff: DriftReport): string {
   }
 
   if (diff.changes.globalSkills.length > 0) {
-    lines.push("## Global Skill Drift");
+    lines.push("## Local Global Skill Drift");
     for (const item of diff.changes.globalSkills) {
       if (item.added.length > 0) lines.push(`- Added globally: ${item.added.map((s) => `\`${s}\``).join(", ")}`);
       if (item.removed.length > 0) lines.push(`- Removed globally: ${item.removed.map((s) => `\`${s}\``).join(", ")}`);
@@ -458,27 +627,36 @@ function formatDiffMarkdown(diff: DriftReport): string {
 
 const args = parseArgs(process.argv.slice(2));
 const sources = JSON.parse(await readFile(sourcesPath, "utf8")) as SourcesFile;
-const live = await buildSnapshot(sources);
+const { baseline: live, localSkills: liveLocalSkills } = await buildSnapshots(sources);
 
 if (args.writeBaseline) {
   await writeFile(baselinePath, `${JSON.stringify(live, null, 2)}\n`, "utf8");
+  await writeFile(localStatePath, `${JSON.stringify(liveLocalSkills, null, 2)}\n`, "utf8");
   const pkgErrors = Object.values(live.packages).filter((p) => p.error).length;
   const docErrors = Object.values(live.docs).filter((d) => d.error).length;
+  const repoErrors = Object.values(live.skillRepos).filter((r) => r.error).length;
   console.log(
-    `Wrote baseline.json (Node LTS: ${live.nodeLts.version ?? live.nodeLts.error}, packages: ${Object.keys(live.packages).length} [${pkgErrors} errors], docs: ${Object.keys(live.docs).length} [${docErrors} errors], global skills: ${live.globalSkills.names.length}).`,
+    `Wrote baseline.json + .mold-local.json (Node LTS: ${live.nodeLts.version ?? live.nodeLts.error}, packages: ${Object.keys(live.packages).length} [${pkgErrors} errors], docs: ${Object.keys(live.docs).length} [${docErrors} errors], skillRepos: ${Object.keys(live.skillRepos).length} [${repoErrors} errors], local global skills: ${liveLocalSkills.names.length}).`,
   );
   process.exit(0);
 }
 
-let baseline: Snapshot;
+let baseline: PortableBaseline;
 try {
-  baseline = JSON.parse(await readFile(baselinePath, "utf8")) as Snapshot;
+  baseline = JSON.parse(await readFile(baselinePath, "utf8")) as PortableBaseline;
 } catch {
   console.error("No baseline.json found. Run with --write-baseline first.");
   process.exit(1);
 }
 
-const diff = diffSnapshots(baseline, live);
+let prevLocalSkills: LocalSkillsState | null = null;
+try {
+  prevLocalSkills = JSON.parse(await readFile(localStatePath, "utf8")) as LocalSkillsState;
+} catch {
+  // First run on this machine — seed local state silently on next refresh:baseline.
+}
+
+const diff = diffSnapshots(baseline, live, prevLocalSkills, liveLocalSkills);
 if (args.json) {
   console.log(JSON.stringify(diff, null, 2));
 } else {

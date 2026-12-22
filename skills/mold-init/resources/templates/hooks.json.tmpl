@@ -1,5 +1,5 @@
 {
-  "post-edit-lint": {
+  "post-edit-mark-dirty": {
     "PostToolUse": [
       {
         "matcher": "edit_file|write_file",
@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "node ./hooks/post-edit.ts",
-            "timeout": 15
+            "timeout": 5
           }
         ]
       }

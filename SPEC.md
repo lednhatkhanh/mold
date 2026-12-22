@@ -1,6 +1,6 @@
 # Mold — Specification & Decision Log
 
-> **Status:** Approved v1.2 · 2026-12-20 (Scripts/hooks use native Node TS `.ts`; skill installs use `pnpm dlx skills`; expanded docs list)
+> **Status:** Approved v1.3 · 2026-12-23 (Deterministic `scaffold.ts` / `audit-project.ts` / `smoke-test.ts`, dirty-turn lifecycle hooks, full `@shadcn/lint` + UI override, Next.js 16.5 `cacheComponents`, portable `baseline.json` + jsDelivr pnpm-skill detection + GitHub `skillRepos` tracking)
 > **Scope:** v1 — Antigravity-first Next.js (TypeScript-only) project blueprint & agent skill orchestrator
 > **Repository:** `/Users/klausle/workspace/mold`
 
@@ -26,7 +26,7 @@
 
 | Area | Decision | Rationale / Notes |
 |---|---|---|
-| **Plugin activation** | Keep in `/Users/klausle/workspace/mold` for now (**not yet** linked/registered in `~/.gemini/config/`) | Finalize spec and build plugin files first; link when approved |
+| **Plugin activation** | Linked globally at `~/.gemini/config/plugins/mold` → `/Users/klausle/workspace/mold` | Live edits apply immediately; `check-global-skills.ts` excludes `plugin:mold` to prevent self-drift |
 | **Repo topology (`mold-init`)** | **Ask per project**: single-app (`src/`) vs. Turborepo monorepo (`apps/web/src` + `packages/*/src`) | Avoids forcing monorepo overhead on small apps while supporting Turborepo cleanly |
 | **Agent harness target** | **Antigravity-first** (`AGENTS.md` + `.agents/hooks.json`). **No `CLAUDE.md` shim** in v1 | Deferred until cross-tool shims are needed |
 | **v1 stack scope** | Next.js App Router + TypeScript only | Go router and §3.4 platform services (logging/tracing/Sentry/flags/email/storage/rate-limit/CSP) are deferred |
@@ -36,7 +36,7 @@
 | **Directory layout** | Mandatory **`src/`** folder; keep repo root minimal | Single-app: `./src/...`; Turborepo: `apps/web/src/...`, `packages/*/src/...` |
 | **File naming** | **kebab-case** (`file-name.ts`, `react-component.tsx`) | Enforced via oxlint `unicorn/filename-case` |
 | **Coding style** | Prefer **plain functions & ES modules** over classes — **do not ban `class`** in lint. Prefer **`type` over `interface`** by default | Classes remain allowed when idiomatic. Use `interface` only for module augmentation / declaration merging (`*.d.ts`, `declare module`, `declare global`) or intentional extensible contracts / class `implements` |
-| **React Compiler** | Always enabled: `reactCompiler: true` + `experimental.turbopackRustReactCompiler: true` | Fallback: remove only `experimental.turbopackRustReactCompiler` if a build hits a compiler bug |
+| **React Compiler & Cache Components** | Always enabled: `cacheComponents: true`, `partialPrefetching: true`, `reactCompiler: true`, `experimental.turbopackRustReactCompiler: true` | Fallback: remove `experimental.turbopackRustReactCompiler`, install `babel-plugin-react-compiler`, keep `reactCompiler: true` |
 | **Linter** | **oxlint** (`--type-aware --deny-warnings --format=agent`) + `oxlint-tsgolint` + `@shadcn/lint` via `jsPlugins` | Enables `nextjs`, `node`, and `vitest` (on tests) plugins, `categories.correctness`, `unicorn/filename-case`, `jsx-a11y`, `import/no-cycle`, `node/no-process-env`, `typescript/explicit-module-boundary-types`, and `no-restricted-imports` scoped to installed packages + `src/domain/**` purity |
 | **Formatter** | **oxfmt** with **`sortImports`** and **`sortTailwindcss` (`functions: ["cn"]`)** | No Prettier or separate Tailwind/import sort plugins |
 | **Date & Time** | Native ES2026 **`Temporal`** (`globalThis.Temporal`) | Verified on Node `26.15.1`; supported in Chrome 144+, Firefox 139+, Safari 2026, TS 6+/7 `lib`. No polyfill by default (opt-in `@js-temporal/polyfill` only if targeting legacy Safari). Ban `moment`, `date-fns`, `dayjs`, and `Date` arithmetic |
@@ -289,6 +289,6 @@ All rules below are approved for Mold v1 and enforced via generated configs, `ox
 - [x] Author and smoke-test `scripts/check-global-skills.ts` and `scripts/check-upstream.ts` (native Node 26+ TypeScript with `erasableSyntaxOnly` + `pnpm typecheck`).
 
 ### Post-v1 / Later
-- [ ] Link `/Users/klausle/workspace/mold` into Antigravity (`~/.gemini/config/plugins/mold` or `~/.gemini/config/plugins.json`) when ready.
+- [x] Link `/Users/klausle/workspace/mold` into Antigravity (`~/.gemini/config/plugins/mold`).
 - [ ] Optional `CLAUDE.md` (`@AGENTS.md`) shim if cross-agent interoperability is needed.
 - [x] **v2:** Next.js + Go BFF (`mold-go`) and platform services from §3.4 (logging, tracing, Sentry, flags, email, storage, rate-limit, CSP).

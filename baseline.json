@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T15:11:26.861Z",
+  "generatedAt": "2026-12-22T17:11:43.151Z",
   "nodeLts": {
     "url": "https://nodejs.org/dist/index.json",
     "version": "v26.15.1",
@@ -28,7 +28,7 @@
       "versions": {
         "latest": "16.5.3"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "react": {
       "name": "react",
@@ -50,15 +50,15 @@
       "versions": {
         "latest": "2.11.17"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "oxlint": {
       "name": "oxlint",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "1.98.0"
+        "latest": "1.99.0"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "oxlint-tsgolint": {
       "name": "oxlint-tsgolint",
@@ -71,7 +71,7 @@
       "name": "oxfmt",
       "pinnedUnstable": true,
       "versions": {
-        "latest": "0.83.0"
+        "latest": "0.84.0"
       }
     },
     "@shadcn/lint": {
@@ -101,7 +101,7 @@
       "versions": {
         "latest": "1.23.0"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "react-aria": {
       "name": "react-aria",
@@ -109,7 +109,7 @@
       "versions": {
         "latest": "3.54.0"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "foxact": {
       "name": "foxact",
@@ -122,7 +122,7 @@
       "name": "jotai",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "3.1.0"
+        "latest": "3.1.1"
       }
     },
     "next-safe-action": {
@@ -131,7 +131,7 @@
       "versions": {
         "latest": "8.7.4"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "nuqs": {
       "name": "nuqs",
@@ -139,7 +139,7 @@
       "versions": {
         "latest": "2.10.3"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "es-toolkit": {
       "name": "es-toolkit",
@@ -147,7 +147,7 @@
       "versions": {
         "latest": "1.54.0"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "drizzle-orm": {
       "name": "drizzle-orm",
@@ -164,7 +164,9 @@
         "latest": "0.31.11",
         "rc": "1.0.0-rc.6"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": [
+        "drizzle"
+      ]
     },
     "@tanstack/react-form": {
       "name": "@tanstack/react-form",
@@ -172,7 +174,7 @@
       "versions": {
         "latest": "1.33.6"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "@tanstack/react-query": {
       "name": "@tanstack/react-query",
@@ -180,7 +182,7 @@
       "versions": {
         "latest": "5.108.9"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "zod": {
       "name": "zod",
@@ -195,7 +197,7 @@
       "versions": {
         "latest": "1.7.31"
       },
-      "hasSkillsHint": false
+      "pnpmSkills": []
     },
     "vitest": {
       "name": "vitest",
@@ -306,24 +308,24 @@
     },
     "oxc-coding-agents": {
       "id": "oxc-coding-agents",
-      "url": "https://oxc.rs/docs/guide/usage/coding-agents.html",
+      "url": "https://oxc.rs/docs/guide/usage/coding-agents.md",
       "status": 200,
       "lastUpdated": null,
-      "hash": "21ec1a1de98958ef"
+      "hash": "919d0ebfef70e6a3"
     },
     "oxc-oxfmt": {
       "id": "oxc-oxfmt",
-      "url": "https://oxc.rs/docs/guide/usage/formatter.html",
+      "url": "https://oxc.rs/docs/guide/usage/formatter.md",
       "status": 200,
       "lastUpdated": null,
-      "hash": "f744a7fb396ddab6"
+      "hash": "f6770fd457086830"
     },
     "oxc-type-aware": {
       "id": "oxc-type-aware",
-      "url": "https://oxc.rs/docs/guide/usage/linter/type-aware.html",
+      "url": "https://oxc.rs/docs/guide/usage/linter/type-aware.md",
       "status": 200,
       "lastUpdated": null,
-      "hash": "8ea326f1e633fd2f"
+      "hash": "b8e934de855e1e4e"
     },
     "tailwind-theme": {
       "id": "tailwind-theme",
@@ -522,102 +524,30 @@
       "hash": "611bb0a5c15581f4"
     }
   },
-  "globalSkills": {
-    "names": [
-      "a11y-debugging",
-      "access-protected-vercel-deployment",
-      "ai-gateway",
-      "ai-sdk",
-      "auth",
-      "bootstrap",
-      "botid",
-      "build-agents",
-      "cdn-caching",
-      "chat-sdk",
-      "chrome-devtools",
-      "chrome-extensions",
-      "client-side-security",
-      "code-to-design",
-      "context7-mcp",
-      "cookie-debugging",
-      "create-a-backend",
-      "custom-metrics",
-      "daemons",
-      "debug-optimize-lcp",
-      "deployments-cicd",
-      "design-critique",
-      "design-md",
-      "design-to-code",
-      "docker-build-strategies",
-      "docker-compose-patterns",
-      "docker-destructive-guardrails",
-      "docker-docs",
-      "docker-project-foundations",
-      "domains",
-      "drawio",
-      "edit-design",
-      "env-vars",
-      "eve",
-      "explore-designs",
-      "finding-google-skills",
-      "flags-sdk",
-      "gcalendar",
-      "gcloud",
-      "gdocs",
-      "gdrive",
-      "gmail",
-      "go",
-      "go-spec-reviewer",
-      "google-cloud-recipe-auth",
-      "google-cloud-recipe-onboarding",
-      "gsheets",
-      "gslides",
-      "inspect-in-devtools",
-      "is-agentic",
-      "knowledge-update",
-      "marketplace",
-      "memory-leak-debugging",
-      "microfrontends",
-      "modern-web-guidance",
-      "next-bundle-optimizer",
-      "next-dev-loop",
-      "next-performance",
-      "node",
-      "offload-to-sandbox",
-      "playwright-cli",
-      "postgres",
-      "queues",
-      "react-best-practices",
-      "refactor-module",
-      "retrieving-developer-knowledge",
-      "routing-middleware",
-      "runtime-cache",
-      "rust-best-practices",
-      "rust-review",
-      "slide-decks",
-      "stitch-plugin",
-      "terraform-search-import",
-      "terraform-style-guide",
-      "terraform-test",
-      "troubleshooting",
-      "typescript-magician",
-      "vercel-agent",
-      "vercel-cli",
-      "vercel-composition-patterns",
-      "vercel-connect",
-      "vercel-firewall",
-      "vercel-flags",
-      "vercel-functions",
-      "vercel-sandbox",
-      "vercel-schedules",
-      "vercel-services",
-      "vercel-storage",
-      "vercel-tracing",
-      "verification",
-      "visual-boards",
-      "web-design-guidelines",
-      "workflow"
-    ],
-    "duplicates": []
+  "skillRepos": {
+    "turborepo": {
+      "id": "turborepo",
+      "githubRepo": "vercel/turborepo",
+      "headSha": "68ec71d82fe5",
+      "committedAt": "2026-12-22T14:09:34Z"
+    },
+    "next-safe-action": {
+      "id": "next-safe-action",
+      "githubRepo": "next-safe-action/skills",
+      "headSha": "552724c9b3fd",
+      "committedAt": "2026-12-14T19:01:57Z"
+    },
+    "es-toolkit": {
+      "id": "es-toolkit",
+      "githubRepo": "toss/es-toolkit",
+      "headSha": "8858353fefff",
+      "committedAt": "2026-12-22T09:10:30Z"
+    },
+    "better-auth": {
+      "id": "better-auth",
+      "githubRepo": "better-auth/skills",
+      "headSha": "20c9e88a5c00",
+      "committedAt": "2026-09-01T00:22:31Z"
+    }
   }
 }

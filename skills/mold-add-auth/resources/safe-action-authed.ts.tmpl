@@ -1,0 +1,29 @@
+import { createSafeActionClient } from "next-safe-action";
+import { getSession } from "#/server/auth.ts";
+
+export class ActionError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message?: string) {
+    super(message ?? code);
+    this.name = "ActionError";
+    this.code = code;
+  }
+}
+
+export const action = createSafeActionClient({
+  handleServerError(error: Error): string {
+    if (error instanceof ActionError) {
+      return error.code;
+    }
+    return "INTERNAL_ERROR";
+  },
+});
+
+export const authedAction = action.use(async ({ next }) => {
+  const session = await getSession();
+  if (!session) {
+    throw new ActionError("UNAUTHENTICATED");
+  }
+  return next({ ctx: { session } });
+});

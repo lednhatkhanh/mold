@@ -1,13 +1,14 @@
 import { defineConfig } from "oxfmt";
 
 export default defineConfig({
+  ignorePatterns: [".next/**", "out/**", "dist/**", "coverage/**", "playwright-report/**", "test-results/**", ".agents/skills/**"],
   sortImports: {
     order: "asc",
     ignoreCase: true,
     newlinesBetween: false,
   },
   sortTailwindcss: {
-    stylesheet: "src/app/globals.css",
+    stylesheet: "__STYLESHEET_PATH__",
     functions: ["cn"],
   },
 });

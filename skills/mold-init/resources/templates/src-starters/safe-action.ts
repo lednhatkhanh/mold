@@ -11,19 +11,18 @@ export class ActionError extends Error {
 }
 
 export const action = createSafeActionClient({
-  handleServerError(error) {
+  handleServerError(error: Error): string {
     if (error instanceof ActionError) {
       return error.code;
     }
-    return "INTERNAL_ERROR" as const;
+    return "INTERNAL_ERROR";
   },
 });
 
-// Wire session lookup inside `mold-add-auth` when Better Auth is enabled.
-export const authedAction = action.use(async ({ next }) => {
-  // Replace with real session verification:
-  // const session = await getSession();
-  // if (!session) throw new ActionError("UNAUTHENTICATED");
-  // return next({ ctx: { session } });
-  return next({ ctx: {} });
+// Fails closed until `mold-add-auth` wires real session verification.
+export const authedAction = action.use(async () => {
+  throw new ActionError(
+    "AUTH_NOT_CONFIGURED",
+    "Authentication is not configured yet. Run mold-add-auth before using authedAction.",
+  );
 });
