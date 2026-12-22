@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.3.1] — 2026-12-23
+
+### Added
+- **`cacheComponents: true` incompatibility check in `scripts/audit-project.ts`:** Flags `export const dynamic = "force-dynamic"` under `src/app/**` as a **Critical** finding when `cacheComponents: true` is enabled in `next.config.ts`, directing you to remove it and wrap request-time reads in `<Suspense>`.
+- **Symlink CLI regression test in `scripts/smoke-test.ts`:** Invokes `audit-project.ts` through a temporary symlinked plugin directory and asserts non-empty, valid JSON report output.
+
+### Changed
+- **Supply-chain quarantine alignment (`minimumReleaseAge: 1440`) in `scripts/check-upstream.ts` & `skills/mold-refresh/SKILL.md`:**
+  - Requests the full npm packument (`Accept: "application/json"`) to inspect publish timestamps (`data.time`).
+  - Holds back releases younger than 24 hours (`1440` minutes) from `baseline.json`, resolving the newest mature (`>= 24h`) version instead and reporting `< 24h` releases separately under **Quarantined Releases**.
+  - Refreshed `baseline.json` to mature releases (`oxlint` `1.98.0`, `oxfmt` `0.83.0`, `jotai` `3.1.0`) and removed the temporary `minimumReleaseAge: 1440` → `0` override in `scripts/smoke-test.ts` so `pnpm test:smoke` proves fresh `pnpm install` succeeds with real 24h quarantine active.
+- **Expanded `cacheComponents: true` migration guidance** in the v1.3.0 upgrade checklist below (removing `export const dynamic = "force-dynamic"` and wrapping request-time reads in `<Suspense>`).
+
+### Fixed
+- **Symlink-invoked CLI scripts exiting silently (`isDirectRun`):** Updated `scripts/audit-project.ts`, `scripts/scaffold.ts`, and `scripts/check-global-skills.ts` to compare canonical paths via `realpathSync` (with safe fallback), fixing silent exits when Mold is symlinked into `~/.gemini/config/plugins/mold`.
+
+---
+
 ## [1.3.0] — 2026-12-23
 
 ### Added
@@ -81,6 +99,8 @@ Agents (or developers) upgrading an existing repository should apply these steps
 5. **Update toolchain configs:**
    - `pnpm-workspace.yaml`: remove non-empty `skills.dirs` (move `skills.dirs: [".agents/skills"]` to global `~/.config/pnpm/config.yaml`), add `lefthook: true` under `allowBuilds:`, and exact-pin `"server-only": "0.0.1"` + all `0.x`/`rc` packages in `catalog:`.
    - `next.config.ts`: add `cacheComponents: true` and `partialPrefetching: true`.
+     1. Remove `export const dynamic = "force-dynamic"` from layouts, pages, and route handlers (incompatible with `cacheComponents: true`).
+     2. Wrap async dynamic layouts/pages (e.g., session gates or `cookies()` / `headers()` / `getSession()` / `searchParams` readers) in `<Suspense>` so static shells can prerender cleanly.
    - `tsconfig.json`: add `allowJs: true`, `incremental: true`, `esModuleInterop: true`, `resolveJsonModule: true`, and extend `include` with `*.config.ts`, `scripts/**/*.ts`, `.agents/hooks/**/*.ts`, `e2e/**/*.{ts,tsx}`, and `.next/dev/types/**/*.ts`.
    - `.oxlintrc.json`: enable the full 6-rule `@shadcn/lint` policy, add the `**/src/components/ui/**/*.{ts,tsx}` override, add the `**/src/components/**/*.{ts,tsx}` server-import restriction, and prefix globs with `**/` if using Turborepo.
    - `package.json`: update `test` to `vitest run --passWithNoTests` and `test:changed` to fall back when `HEAD` does not exist yet.

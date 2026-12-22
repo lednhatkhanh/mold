@@ -21,6 +21,8 @@ Resolve the Mold plugin root (two directories above this `SKILL.md`) and run:
 node <mold-root>/scripts/check-upstream.ts
 ```
 
+> **Supply-chain quarantine alignment (`minimumReleaseAge: 1440`):** `check-upstream.ts` checks npm publish timestamps and **never** proposes bumping `baseline.json` to releases younger than 24 hours (`1440` minutes). Any `< 24h` release is listed separately under **Quarantined Releases (pending 24h maturity)** while `baseline.json` keeps the newest mature (`>= 24h`) version so fresh `pnpm install` never fails supply-chain quarantine.
+
 ### 2. Inspect changed sources & re-evaluate best practices
 
 For every section that changed — **plus a proactive ecosystem best-practice pass**:
@@ -42,7 +44,7 @@ For every section that changed — **plus a proactive ecosystem best-practice pa
 ### 3. Present a Refresh Review Proposal
 
 Respond with a concise structured proposal grouped into:
-1. **Version & LTS Changes** (Node LTS, pnpm, TS/`oxlint-tsgolint`, pinned unstable packages)
+1. **Version & LTS Changes** (Node LTS, pnpm, TS/`oxlint-tsgolint`, pinned unstable packages — plus any **Quarantined Releases** pending 24h maturity, listed separately and not bumped yet)
 2. **AI Skills & pnpm-Native Skills Changes**
 3. **Documentation & Config Template Updates**
 4. **Best-Practice Re-evaluation** (concrete recommendations — what to adopt, keep, or drop)

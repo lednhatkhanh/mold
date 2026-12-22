@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T17:11:43.151Z",
+  "generatedAt": "2026-12-22T17:27:56.927Z",
   "nodeLts": {
     "url": "https://nodejs.org/dist/index.json",
     "version": "v26.15.1",
@@ -56,7 +56,7 @@
       "name": "oxlint",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "1.99.0"
+        "latest": "1.98.0"
       },
       "pnpmSkills": []
     },
@@ -71,7 +71,7 @@
       "name": "oxfmt",
       "pinnedUnstable": true,
       "versions": {
-        "latest": "0.84.0"
+        "latest": "0.83.0"
       }
     },
     "@shadcn/lint": {
@@ -122,7 +122,7 @@
       "name": "jotai",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "3.1.1"
+        "latest": "3.1.0"
       }
     },
     "next-safe-action": {

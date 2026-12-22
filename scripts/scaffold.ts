@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -511,8 +511,17 @@ export async function scaffoldProject(opts: ScaffoldOptions): Promise<{
   return { written, skipped, skillCommands, reusedGlobalSkills };
 }
 
-const isDirectRun =
-  process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+function isMainModule(metaUrl: string): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(fileURLToPath(metaUrl)) === realpathSync(resolve(entry));
+  } catch {
+    return fileURLToPath(metaUrl) === resolve(entry);
+  }
+}
+
+const isDirectRun = isMainModule(import.meta.url);
 
 if (isDirectRun) {
   const opts = parseArgs(process.argv.slice(2));

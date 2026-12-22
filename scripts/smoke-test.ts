@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,12 +95,7 @@ try {
     installSkills: false,
   });
 
-  // Allow installing brand-new releases during smoke-test (real user projects keep 1440m quarantine).
-  const wsPath = join(tempDir, "pnpm-workspace.yaml");
-  const wsContent = await readFile(wsPath, "utf8");
-  await writeFile(wsPath, wsContent.replace("minimumReleaseAge: 1440", "minimumReleaseAge: 0"), "utf8");
-
-  runStep("Install dependencies", "pnpm", ["install"], tempDir);
+  runStep("Install dependencies (with minimumReleaseAge: 1440)", "pnpm", ["install"], tempDir);
   runStep("Format with oxfmt", "pnpm", ["format"], tempDir);
   runStep("Format check", "pnpm", ["format:check"], tempDir);
   runStep("Typecheck (tsc --noEmit)", "pnpm", ["typecheck"], tempDir);
@@ -112,8 +107,6 @@ try {
 
   testHooks(tempDir);
 
-  // Restore minimumReleaseAge: 1440 before running audit-project.ts
-  await writeFile(wsPath, wsContent, "utf8");
   const audit = await auditProject(tempDir);
   console.log(
     `\n==> audit-project.ts: ${audit.counts.critical} critical, ${audit.counts.recommended} recommended, ${audit.counts.hygiene} hygiene`,
@@ -121,6 +114,28 @@ try {
   if (audit.counts.critical > 0 || audit.counts.recommended > 0) {
     console.error(JSON.stringify(audit.findings, null, 2));
     throw new Error("Smoke-tested Mold scaffold failed audit-project.ts!");
+  }
+
+  // Regression check: invoking audit-project.ts through a symlinked plugin directory must produce report output.
+  const symlinkDir = await mkdtemp(join(tmpdir(), "mold-symlink-"));
+  try {
+    const linkedMold = join(symlinkDir, "mold");
+    await symlink(moldRoot, linkedMold);
+    const symlinkAuditOut = execFileSync(
+      "node",
+      [join(linkedMold, "scripts", "audit-project.ts"), "--project", tempDir, "--json"],
+      { encoding: "utf8" },
+    );
+    if (!symlinkAuditOut.trim()) {
+      throw new Error("Symlink-invoked audit-project.ts produced empty output (isDirectRun regression)!");
+    }
+    const parsed = JSON.parse(symlinkAuditOut) as { counts?: { critical?: number; recommended?: number } };
+    if (parsed.counts?.critical !== 0 || parsed.counts?.recommended !== 0) {
+      throw new Error(`Unexpected symlinked audit-project.ts result: ${symlinkAuditOut}`);
+    }
+    console.log("Symlink CLI check verified: audit-project.ts via symlink produced valid JSON report.");
+  } finally {
+    await rm(symlinkDir, { recursive: true, force: true });
   }
 
   succeeded = true;

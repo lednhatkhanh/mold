@@ -49,10 +49,16 @@ type NodeLtsSnapshot = {
   readonly error?: string;
 };
 
+type QuarantinedRelease = {
+  readonly version: string;
+  readonly publishedAt: string;
+};
+
 type PackageSnapshot = {
   readonly name: string;
   readonly pinnedUnstable?: boolean;
   readonly versions?: Record<string, string>;
+  readonly quarantined?: Record<string, QuarantinedRelease>;
   readonly pnpmSkills?: readonly string[];
   readonly error?: string;
 };
@@ -126,6 +132,13 @@ type DiffChanges = {
       }
   >;
   readonly globalSkills: Array<{ readonly added: readonly string[]; readonly removed: readonly string[] }>;
+  readonly quarantined: Array<{
+    readonly name: string;
+    readonly tag: string;
+    readonly version: string;
+    readonly publishedAt: string;
+    readonly resolvedVersion: string | null;
+  }>;
   readonly errors: string[];
 };
 
@@ -138,6 +151,7 @@ type DriftReport = {
 
 type NpmRegistryData = {
   readonly "dist-tags"?: Record<string, string>;
+  readonly time?: Record<string, string>;
 };
 
 type JsDelivrFlatResponse = {
@@ -159,8 +173,10 @@ const sourcesPath = join(repoRoot, "sources.json");
 const baselinePath = join(repoRoot, "baseline.json");
 const localStatePath = join(repoRoot, ".mold-local.json");
 
-const REQUEST_TIMEOUT_MS = 12_000;
+const REQUEST_TIMEOUT_MS = 20_000;
 const CONCURRENCY = 6;
+const MIN_RELEASE_AGE_MINUTES = 1440;
+const MIN_RELEASE_AGE_MS = MIN_RELEASE_AGE_MINUTES * 60_000;
 
 function parseArgs(argv: readonly string[]): { readonly writeBaseline: boolean; readonly json: boolean } {
   return {
@@ -269,31 +285,142 @@ async function detectPnpmNativeSkills(pkgName: string, version: string): Promise
   }
 }
 
-async function checkPackage(pkg: PackageSource): Promise<PackageSnapshot> {
+type ParsedSemver = {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+  readonly prerelease: string | undefined;
+};
+
+function parseSemver(version: string): ParsedSemver | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(version);
+  if (!match?.[1] || !match[2] || !match[3]) return null;
+  return {
+    major: Number.parseInt(match[1], 10),
+    minor: Number.parseInt(match[2], 10),
+    patch: Number.parseInt(match[3], 10),
+    prerelease: match[4],
+  };
+}
+
+function comparePrerelease(a: string | undefined, b: string | undefined): number {
+  if (a === b) return 0;
+  if (a === undefined) return 1;
+  if (b === undefined) return -1;
+  const aParts = a.split(".");
+  const bParts = b.split(".");
+  const len = Math.max(aParts.length, bParts.length);
+  for (let i = 0; i < len; i += 1) {
+    const ap = aParts[i];
+    const bp = bParts[i];
+    if (ap === undefined) return -1;
+    if (bp === undefined) return 1;
+    const aNum = /^\d+$/.test(ap) ? Number.parseInt(ap, 10) : null;
+    const bNum = /^\d+$/.test(bp) ? Number.parseInt(bp, 10) : null;
+    if (aNum !== null && bNum !== null) {
+      if (aNum !== bNum) return aNum - bNum;
+    } else if (aNum !== null) {
+      return -1;
+    } else if (bNum !== null) {
+      return 1;
+    } else if (ap !== bp) {
+      return ap < bp ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+function compareSemver(a: ParsedSemver, b: ParsedSemver): number {
+  if (a.major !== b.major) return a.major - b.major;
+  if (a.minor !== b.minor) return a.minor - b.minor;
+  if (a.patch !== b.patch) return a.patch - b.patch;
+  return comparePrerelease(a.prerelease, b.prerelease);
+}
+
+function isMatureRelease(publishedAt: string | undefined, nowMs: number): boolean {
+  if (!publishedAt) return true;
+  const publishedMs = Date.parse(publishedAt);
+  if (Number.isNaN(publishedMs)) return true;
+  return nowMs - publishedMs >= MIN_RELEASE_AGE_MS;
+}
+
+function findNewestMatureVersion(
+  time: Record<string, string>,
+  tag: string,
+  targetVersion: string,
+  nowMs: number,
+): string | null {
+  const targetParsed = parseSemver(targetVersion);
+  const candidates: Array<{ readonly version: string; readonly parsed: ParsedSemver }> = [];
+
+  for (const [ver, ts] of Object.entries(time)) {
+    if (ver === "created" || ver === "modified") continue;
+    if (!isMatureRelease(ts, nowMs)) continue;
+    const parsed = parseSemver(ver);
+    if (!parsed) continue;
+
+    if (tag === "latest" && targetParsed?.prerelease === undefined) {
+      if (parsed.prerelease !== undefined) continue;
+    } else if (tag !== "latest") {
+      if (!parsed.prerelease) continue;
+      if (parsed.prerelease !== tag && !parsed.prerelease.startsWith(`${tag}.`) && !parsed.prerelease.startsWith(`${tag}-`)) {
+        continue;
+      }
+    }
+
+    if (targetParsed && compareSemver(parsed, targetParsed) > 0) continue;
+    candidates.push({ version: ver, parsed });
+  }
+
+  candidates.sort((a, b) => compareSemver(b.parsed, a.parsed));
+  return candidates[0]?.version ?? null;
+}
+
+async function checkPackage(
+  pkg: PackageSource,
+  existingBaseline: PackageSnapshot | undefined,
+  nowMs: number,
+): Promise<PackageSnapshot> {
   const encoded = encodeURIComponent(pkg.name);
   const url = `https://registry.npmjs.org/${encoded}`;
   try {
     const res = await fetchWithTimeout(url, {
-      Accept: "application/vnd.npm.install-v1+json",
+      Accept: "application/json",
     });
     if (!res.ok) {
       return { name: pkg.name, error: `HTTP ${res.status}` };
     }
     const data = (await res.json()) as NpmRegistryData;
     const distTags = data["dist-tags"] ?? {};
+    const time = data.time ?? {};
     const versions: Record<string, string> = {};
+    const quarantined: Record<string, QuarantinedRelease> = {};
+
     for (const tag of pkg.distTags) {
-      const value = distTags[tag];
-      if (value) versions[tag] = value;
+      const distVersion = distTags[tag];
+      if (!distVersion) continue;
+      const publishedAt = time[distVersion];
+      if (isMatureRelease(publishedAt, nowMs)) {
+        versions[tag] = distVersion;
+      } else {
+        quarantined[tag] = { version: distVersion, publishedAt: publishedAt ?? new Date(nowMs).toISOString() };
+        const mature =
+          findNewestMatureVersion(time, tag, distVersion, nowMs) ?? existingBaseline?.versions?.[tag];
+        if (mature) {
+          versions[tag] = mature;
+        }
+      }
     }
+
+    const quarantinedField = Object.keys(quarantined).length > 0 ? { quarantined } : {};
 
     if (pkg.checkPnpmSkills) {
       const targetVersion = versions["rc"] ?? versions["latest"];
       const pnpmSkills = targetVersion ? await detectPnpmNativeSkills(pkg.name, targetVersion) : [];
-      return { name: pkg.name, pinnedUnstable: pkg.pinnedUnstable, versions, pnpmSkills };
+      return { name: pkg.name, pinnedUnstable: pkg.pinnedUnstable, versions, ...quarantinedField, pnpmSkills };
     }
 
-    return { name: pkg.name, pinnedUnstable: pkg.pinnedUnstable, versions };
+    return { name: pkg.name, pinnedUnstable: pkg.pinnedUnstable, versions, ...quarantinedField };
   } catch (err) {
     return { name: pkg.name, error: err instanceof Error ? err.message : String(err) };
   }
@@ -357,14 +484,18 @@ async function checkSkillRepo(repo: SkillRepoSource): Promise<SkillRepoSnapshot 
   }
 }
 
-async function buildSnapshots(sources: SourcesFile): Promise<{
+async function buildSnapshots(
+  sources: SourcesFile,
+  existingBaseline: PortableBaseline | null,
+): Promise<{
   readonly baseline: PortableBaseline;
   readonly localSkills: LocalSkillsState;
 }> {
+  const nowMs = Date.now();
   const githubRepos = (sources.skillRepos ?? []).filter((r) => Boolean(r.githubRepo));
   const [nodeLts, packageResults, docResults, repoResults, skillsReport] = await Promise.all([
     checkNodeLts(sources.nodeLtsUrl),
-    runPool(sources.packages, checkPackage),
+    runPool(sources.packages, (pkg) => checkPackage(pkg, existingBaseline?.packages[pkg.name], nowMs)),
     runPool(sources.docs, checkDoc),
     runPool(githubRepos, checkSkillRepo),
     scanSkills(),
@@ -410,6 +541,7 @@ function diffSnapshots(
     docs: [],
     skillRepos: [],
     globalSkills: [],
+    quarantined: [],
     errors: [],
   };
 
@@ -434,6 +566,17 @@ function diffSnapshots(
     if (curr.error) {
       changes.errors.push(`Package ${name}: ${curr.error}`);
       continue;
+    }
+    if (curr.quarantined) {
+      for (const [tag, q] of Object.entries(curr.quarantined)) {
+        changes.quarantined.push({
+          name,
+          tag,
+          version: q.version,
+          publishedAt: q.publishedAt,
+          resolvedVersion: curr.versions?.[tag] ?? null,
+        });
+      }
     }
     if (!prev) {
       changes.packages.push({ name, kind: "added", versions: curr.versions ?? {} });
@@ -539,11 +682,20 @@ function diffSnapshots(
 }
 
 function formatDiffMarkdown(diff: DriftReport): string {
+  const lines: string[] = [];
   if (!diff.hasDrift) {
-    return `No upstream drift detected (baseline: ${diff.baselineGeneratedAt ?? "unknown"}, checked: ${diff.checkedAt}).`;
+    lines.push(`No upstream drift detected (baseline: ${diff.baselineGeneratedAt ?? "unknown"}, checked: ${diff.checkedAt}).`);
+    if (diff.changes.quarantined.length > 0) {
+      lines.push("");
+      lines.push(`## Quarantined Releases (< ${MIN_RELEASE_AGE_MINUTES}m maturity — held back from baseline.json)`);
+      for (const item of diff.changes.quarantined) {
+        const resolved = item.resolvedVersion ? ` (using mature \`${item.resolvedVersion}\`)` : "";
+        lines.push(`- **${item.name}** \`${item.tag}\`: \`${item.version}\` published ${item.publishedAt}${resolved}`);
+      }
+    }
+    return lines.join("\n");
   }
 
-  const lines: string[] = [];
   lines.push("# Mold Upstream Drift Report");
   lines.push("");
   lines.push(`- **Baseline:** ${diff.baselineGeneratedAt ?? "none"}`);
@@ -614,6 +766,15 @@ function formatDiffMarkdown(diff: DriftReport): string {
     lines.push("");
   }
 
+  if (diff.changes.quarantined.length > 0) {
+    lines.push(`## Quarantined Releases (< ${MIN_RELEASE_AGE_MINUTES}m maturity — held back from baseline.json)`);
+    for (const item of diff.changes.quarantined) {
+      const resolved = item.resolvedVersion ? ` (using mature \`${item.resolvedVersion}\`)` : "";
+      lines.push(`- **${item.name}** \`${item.tag}\`: \`${item.version}\` published ${item.publishedAt}${resolved}`);
+    }
+    lines.push("");
+  }
+
   if (diff.changes.errors.length > 0) {
     lines.push("## Fetch Errors / Broken URLs");
     for (const err of diff.changes.errors) {
@@ -625,29 +786,49 @@ function formatDiffMarkdown(diff: DriftReport): string {
   return lines.join("\n");
 }
 
+function stripQuarantinedForBaseline(snapshot: PortableBaseline): PortableBaseline {
+  const packages: Record<string, PackageSnapshot> = {};
+  for (const [name, pkg] of Object.entries(snapshot.packages)) {
+    const { quarantined: _quarantined, ...clean } = pkg;
+    packages[name] = clean;
+  }
+  return { ...snapshot, packages };
+}
+
 const args = parseArgs(process.argv.slice(2));
 const sources = JSON.parse(await readFile(sourcesPath, "utf8")) as SourcesFile;
-const { baseline: live, localSkills: liveLocalSkills } = await buildSnapshots(sources);
+
+let existingBaseline: PortableBaseline | null = null;
+try {
+  existingBaseline = JSON.parse(await readFile(baselinePath, "utf8")) as PortableBaseline;
+} catch {
+  // No existing baseline yet.
+}
+
+const { baseline: live, localSkills: liveLocalSkills } = await buildSnapshots(sources, existingBaseline);
 
 if (args.writeBaseline) {
-  await writeFile(baselinePath, `${JSON.stringify(live, null, 2)}\n`, "utf8");
+  const portable = stripQuarantinedForBaseline(live);
+  await writeFile(baselinePath, `${JSON.stringify(portable, null, 2)}\n`, "utf8");
   await writeFile(localStatePath, `${JSON.stringify(liveLocalSkills, null, 2)}\n`, "utf8");
   const pkgErrors = Object.values(live.packages).filter((p) => p.error).length;
+  const quarantinedCount = Object.values(live.packages).reduce(
+    (sum, p) => sum + Object.keys(p.quarantined ?? {}).length,
+    0,
+  );
   const docErrors = Object.values(live.docs).filter((d) => d.error).length;
   const repoErrors = Object.values(live.skillRepos).filter((r) => r.error).length;
   console.log(
-    `Wrote baseline.json + .mold-local.json (Node LTS: ${live.nodeLts.version ?? live.nodeLts.error}, packages: ${Object.keys(live.packages).length} [${pkgErrors} errors], docs: ${Object.keys(live.docs).length} [${docErrors} errors], skillRepos: ${Object.keys(live.skillRepos).length} [${repoErrors} errors], local global skills: ${liveLocalSkills.names.length}).`,
+    `Wrote baseline.json + .mold-local.json (Node LTS: ${live.nodeLts.version ?? live.nodeLts.error}, packages: ${Object.keys(live.packages).length} [${pkgErrors} errors, ${quarantinedCount} quarantined <24h], docs: ${Object.keys(live.docs).length} [${docErrors} errors], skillRepos: ${Object.keys(live.skillRepos).length} [${repoErrors} errors], local global skills: ${liveLocalSkills.names.length}).`,
   );
   process.exit(0);
 }
 
-let baseline: PortableBaseline;
-try {
-  baseline = JSON.parse(await readFile(baselinePath, "utf8")) as PortableBaseline;
-} catch {
+if (!existingBaseline) {
   console.error("No baseline.json found. Run with --write-baseline first.");
   process.exit(1);
 }
+const baseline = existingBaseline;
 
 let prevLocalSkills: LocalSkillsState | null = null;
 try {
