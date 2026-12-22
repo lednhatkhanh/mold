@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -207,8 +208,17 @@ function formatMarkdown(report: SkillScanReport): string {
   return lines.join("\n");
 }
 
-const isDirectRun =
-  process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+function isMainModule(metaUrl: string): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(fileURLToPath(metaUrl)) === realpathSync(resolve(entry));
+  } catch {
+    return fileURLToPath(metaUrl) === resolve(entry);
+  }
+}
+
+const isDirectRun = isMainModule(import.meta.url);
 
 if (isDirectRun) {
   const { projectPath, json, includeSelf } = parseArgs(process.argv.slice(2));

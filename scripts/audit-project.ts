@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -276,6 +276,7 @@ export async function auditProject(projectPath: string): Promise<AuditReport> {
 
   // 5. Next.js, Oxc, Playwright, and Agent Harness checks
   const nextConfigPath = join(appRoot, "next.config.ts");
+  let hasCacheComponents = false;
   if (existsSync(nextConfigPath)) {
     const nextConfig = await readFile(nextConfigPath, "utf8");
     if (!/reactCompiler\s*:\s*true/.test(nextConfig)) {
@@ -286,7 +287,8 @@ export async function auditProject(projectPath: string): Promise<AuditReport> {
         file: relative(projectRoot, nextConfigPath),
       });
     }
-    if (!/cacheComponents\s*:\s*true/.test(nextConfig)) {
+    hasCacheComponents = /cacheComponents\s*:\s*true/.test(nextConfig);
+    if (!hasCacheComponents) {
       findings.push({
         severity: "recommended",
         category: "nextjs",
@@ -408,6 +410,21 @@ export async function auditProject(projectPath: string): Promise<AuditReport> {
         });
       }
 
+      // cacheComponents incompatibility check: `export const dynamic = "force-dynamic"` under src/app/**
+      if (
+        hasCacheComponents &&
+        relFromSrc.startsWith("app/") &&
+        /^\s*export\s+const\s+dynamic\s*=\s*["']force-dynamic["']/m.test(content)
+      ) {
+        findings.push({
+          severity: "critical",
+          category: "nextjs",
+          message:
+            '`export const dynamic = "force-dynamic"` is incompatible with `cacheComponents: true`. Remove it and wrap request-time reads (`cookies()`, `headers()`, `getSession()`, `searchParams`) in `<Suspense>`.',
+          file: rel,
+        });
+      }
+
       // Generic barrel check
       if (
         /(^|\/)index\.ts$/.test(relFromSrc) &&
@@ -461,8 +478,17 @@ function formatMarkdown(report: AuditReport): string {
   return lines.join("\n");
 }
 
-const isDirectRun =
-  process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+function isMainModule(metaUrl: string): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(fileURLToPath(metaUrl)) === realpathSync(resolve(entry));
+  } catch {
+    return fileURLToPath(metaUrl) === resolve(entry);
+  }
+}
+
+const isDirectRun = isMainModule(import.meta.url);
 
 if (isDirectRun) {
   let projectPath = ".";
