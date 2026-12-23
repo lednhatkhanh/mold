@@ -15,8 +15,9 @@ use crate::cli::{AddArgs, Capability};
 use crate::commands::check_skills::scan_skills;
 use crate::commands::check_upstream::PortableBaseline;
 use crate::commands::scaffold::{
-    build_app_layout_tsx, build_rust_crate_cargo_toml, copy_template, pkg_version_spec,
-    resolve_project_name, scaffold_terraform, write_rendered, write_rust_sources,
+    FileMode, RustScaffoldSpec, TemplateWriter, WriteMode, build_app_layout_tsx,
+    build_rust_crate_cargo_toml, pkg_version_spec, resolve_project_name, scaffold_terraform,
+    write_rust_sources,
 };
 
 /// Runs `mold add <capabilities...>`.
@@ -43,8 +44,7 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
     };
 
     let project_name = resolve_project_name(&root, None);
-    let mut written = Vec::new();
-    let mut skipped = Vec::new();
+    let mut writer = TemplateWriter::new(WriteMode::from_force(args.force));
     let mut skill_cmds = Vec::new();
     let mut needs_pnpm_install = false;
 
@@ -75,13 +75,10 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
                 if layout.is_file() {
                     let current = fs::read_to_string(&layout)?;
                     if !current.contains("NuqsAdapter") {
-                        write_rendered(
+                        writer.write_rendered_force(
                             &layout,
                             &build_app_layout_tsx(&project_name, true),
-                            true,
-                            false,
-                            &mut written,
-                            &mut skipped,
+                            FileMode::Regular,
                         )?;
                     }
                 }
@@ -135,23 +132,17 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
                 )?;
                 let auth_templates = mold_root.join("skills/mold-add-auth/resources");
                 let replacements = BTreeMap::new();
-                copy_template(
+                writer.copy_template(
                     &auth_templates.join("auth.ts.tmpl"),
                     &app_root.join("src/server/auth.ts"),
                     &replacements,
-                    args.force,
-                    false,
-                    &mut written,
-                    &mut skipped,
+                    FileMode::Regular,
                 )?;
-                copy_template(
+                writer.copy_template(
                     &auth_templates.join("safe-action-authed.ts.tmpl"),
                     &app_root.join("src/lib/safe-action.ts"),
                     &replacements,
-                    args.force,
-                    false,
-                    &mut written,
-                    &mut skipped,
+                    FileMode::Regular,
                 )?;
                 if !global_skills.contains("better-auth") {
                     skill_cmds.push(
@@ -198,20 +189,15 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
                     &root,
                     is_monorepo,
                     &replacements,
-                    args.force,
-                    &mut written,
-                    &mut skipped,
+                    &mut writer,
                 )?;
                 if is_monorepo {
                     let init_templates = mold_root.join("skills/mold-init/resources/templates");
-                    copy_template(
+                    writer.copy_template(
                         &init_templates.join("moon/tasks-terraform.yml.tmpl"),
                         &root.join(".moon/tasks/tag-terraform.yml"),
                         &replacements,
-                        args.force,
-                        false,
-                        &mut written,
-                        &mut skipped,
+                        FileMode::Regular,
                     )?;
                     ensure_knip_root_ignore_binary(&root, "terraform")?;
                 }
@@ -246,61 +232,83 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
             .and_then(|r| r.edition.as_deref())
             .unwrap_or("2024");
 
-        let next_cargo = build_rust_crate_cargo_toml(
-            &crate_name,
-            rust_version,
-            rust_edition,
-            &baseline,
-            is_monorepo,
-            has_db,
-            has_cache,
-        );
-        write_rendered(
-            &cargo_path,
-            &next_cargo,
-            true,
-            false,
-            &mut written,
-            &mut skipped,
-        )?;
-
         let mut replacements = BTreeMap::new();
         replacements.insert("__CRATE_NAME__", crate_name.clone());
         replacements.insert("__CRATE_IDENT__", crate_ident.clone());
         replacements.insert("__RUST_VERSION__", rust_version.to_owned());
 
         let rust_templates = mold_root.join("skills/mold-add-rust/resources/templates");
-        write_rust_sources(
-            &rust_templates,
-            &rust_root,
-            &crate_name,
-            &crate_ident,
-            has_db,
-            has_cache,
-            &replacements,
-            true,
-            &mut written,
-            &mut skipped,
+        let rust_spec = RustScaffoldSpec {
+            rust_templates: &rust_templates,
+            root: &root,
+            rust_root: &rust_root,
+            crate_name: &crate_name,
+            crate_ident: &crate_ident,
+            rust_version,
+            rust_edition,
+            baseline: &baseline,
+            is_monorepo,
+            with_db: has_db,
+            with_cache: has_cache,
+            replacements: &replacements,
+        };
+        let next_cargo = build_rust_crate_cargo_toml(&rust_spec);
+        writer.write_rendered_force(&cargo_path, &next_cargo, FileMode::Regular)?;
+
+        let mut rust_writer = TemplateWriter::new(WriteMode::Overwrite);
+        write_rust_sources(&rust_spec, &mut rust_writer)?;
+        let (rust_written, rust_skipped) = rust_writer.into_parts();
+        let (mut written, mut skipped) = writer.into_parts();
+        written.extend(rust_written);
+        skipped.extend(rust_skipped);
+        finish_add_output(
+            &root,
+            &written,
+            &skipped,
+            &skill_cmds,
+            args.install,
+            needs_pnpm_install,
         )?;
+        return Ok(());
     }
 
-    if args.install && needs_pnpm_install {
+    let (written, skipped) = writer.into_parts();
+    finish_add_output(
+        &root,
+        &written,
+        &skipped,
+        &skill_cmds,
+        args.install,
+        needs_pnpm_install,
+    )?;
+    Ok(())
+}
+
+fn finish_add_output(
+    root: &Path,
+    written: &[std::path::PathBuf],
+    skipped: &[std::path::PathBuf],
+    skill_cmds: &[String],
+    install: bool,
+    needs_pnpm_install: bool,
+) -> Result<()> {
+    if install && needs_pnpm_install {
         let status = Command::new("pnpm")
             .arg("install")
-            .current_dir(&root)
+            .current_dir(root)
             .status()
             .context("running pnpm install")?;
         if !status.success() {
             bail!("pnpm install failed");
         }
     }
-    if args.install {
-        for cmd in &skill_cmds {
+    if install {
+        for cmd in skill_cmds {
             let parts: Vec<&str> = cmd.split_whitespace().collect();
             if let Some((bin, rest)) = parts.split_first() {
                 let status = Command::new(bin)
                     .args(rest)
-                    .current_dir(&root)
+                    .current_dir(root)
                     .status()
                     .with_context(|| format!("running {cmd}"))?;
                 if !status.success() {
@@ -315,9 +323,9 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
     if !skipped.is_empty() {
         println!("- Files skipped: {}", skipped.len());
     }
-    if !args.install && !skill_cmds.is_empty() {
+    if !install && !skill_cmds.is_empty() {
         println!("- Follow-up skill commands:");
-        for cmd in &skill_cmds {
+        for cmd in skill_cmds {
             println!("    {cmd}");
         }
     }
@@ -431,4 +439,139 @@ fn ensure_knip_root_ignore_binary(root: &Path, binary: &str) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::{ScaffoldArgs, Stack, Topology};
+    use crate::commands::scaffold::scaffold_project;
+    use std::path::PathBuf;
+    use tempfile::TempDir;
+
+    fn mold_root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    }
+
+    #[test]
+    fn promotes_nextjs_capabilities_idempotently() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        scaffold_project(
+            &mold_root(),
+            &ScaffoldArgs {
+                target: root.to_path_buf(),
+                name: Some("demo-web".to_owned()),
+                topology: Topology::Single,
+                stacks: vec![Stack::Nextjs],
+                nuqs: false,
+                drizzle: false,
+                auth: false,
+                query: false,
+                rust_db: false,
+                rust_cache: false,
+                terraform: false,
+                no_ui_starters: false,
+                force: true,
+                install: false,
+                skills: false,
+            },
+        )
+        .expect("scaffold nextjs");
+
+        let add_args = AddArgs {
+            target: root.to_path_buf(),
+            capabilities: vec![
+                Capability::Nuqs,
+                Capability::Query,
+                Capability::Drizzle,
+                Capability::Auth,
+            ],
+            force: false,
+            install: false,
+        };
+        run(&mold_root(), &add_args).expect("first add");
+
+        let layout = fs::read_to_string(root.join("src/app/layout.tsx")).expect("layout");
+        assert!(layout.contains("NuqsAdapter"));
+        let pkg = fs::read_to_string(root.join("package.json")).expect("pkg");
+        assert!(pkg.contains("\"nuqs\": \"catalog:\""));
+        assert!(pkg.contains("\"@tanstack/react-query\": \"catalog:\""));
+        assert!(pkg.contains("\"drizzle-orm\": \"catalog:\""));
+        assert!(pkg.contains("\"drizzle-kit\": \"catalog:\""));
+        assert!(pkg.contains("\"better-auth\": \"catalog:\""));
+        assert!(pkg.contains("\"db:migrate\""));
+        assert!(root.join("src/server/auth.ts").is_file());
+
+        // Second run is idempotent (catalog entries not duplicated)
+        let ws_before = fs::read_to_string(root.join("pnpm-workspace.yaml")).expect("ws before");
+        run(&mold_root(), &add_args).expect("second add");
+        let ws_after = fs::read_to_string(root.join("pnpm-workspace.yaml")).expect("ws after");
+        assert_eq!(ws_before, ws_after);
+    }
+
+    #[test]
+    fn promotes_stateless_rust_and_rejects_mismatched_stack() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        scaffold_project(
+            &mold_root(),
+            &ScaffoldArgs {
+                target: root.to_path_buf(),
+                name: Some("demo-api".to_owned()),
+                topology: Topology::Single,
+                stacks: vec![Stack::Rust],
+                nuqs: false,
+                drizzle: false,
+                auth: false,
+                query: false,
+                rust_db: false,
+                rust_cache: false,
+                terraform: false,
+                no_ui_starters: false,
+                force: true,
+                install: false,
+                skills: false,
+            },
+        )
+        .expect("scaffold rust");
+
+        // Adding Next.js capability to a Rust-only project must fail clearly
+        let mismatch = run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::Nuqs],
+                force: false,
+                install: false,
+            },
+        );
+        assert!(mismatch.is_err());
+
+        // Promoting rust-db + rust-cache + terraform wires sqlx, moka, and enables DB secret
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![
+                    Capability::RustDb,
+                    Capability::RustCache,
+                    Capability::Terraform,
+                ],
+                force: true,
+                install: false,
+            },
+        )
+        .expect("promote rust");
+
+        let cargo = fs::read_to_string(root.join("Cargo.toml")).expect("cargo");
+        assert!(cargo.contains("sqlx ="));
+        assert!(cargo.contains("moka ="));
+        assert!(root.join("migrations/0001_init.sql").is_file());
+        let tf_vars =
+            fs::read_to_string(root.join("infra/gcp/variables.tf")).expect("tf variables");
+        assert!(tf_vars.contains("default     = true"));
+    }
 }

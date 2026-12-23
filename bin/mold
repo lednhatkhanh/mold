@@ -6,9 +6,12 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
 ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd -P)"
 BIN="$ROOT/target/release/mold"
 
-# Fast path (<1ms): execute prebuilt release binary when it is newer than Cargo.toml & src/.
+# Fast path (<1ms): execute prebuilt release binary when it is newer than Cargo manifests, toolchain & src/.
 if [ -x "$BIN" ]; then
-  STALE="$(find "$ROOT/Cargo.toml" "$ROOT/src" -type f -newer "$BIN" -print -quit 2>/dev/null || true)"
+  STALE="$(find "$ROOT/Cargo.toml" "$ROOT/src" \
+    $([ -f "$ROOT/Cargo.lock" ] && printf '%s' "$ROOT/Cargo.lock") \
+    $([ -f "$ROOT/rust-toolchain.toml" ] && printf '%s' "$ROOT/rust-toolchain.toml") \
+    -type f -newer "$BIN" -print -quit 2>/dev/null || true)"
   if [ -z "$STALE" ]; then
     export MOLD_ROOT="$ROOT"
     exec "$BIN" "$@"

@@ -3,10 +3,10 @@
 ## Styling & Primitives
 
 - **Tailwind CSS v4:** Define design tokens in CSS (`@theme`). Avoid raw colors and arbitrary values.
-- **`cn` package:** Export `cn` from `src/lib/cn.ts` (`export { cn } from "cn"`). Do not install `clsx`, `tailwind-merge`, or `classnames`.
+- **`cn` package:** Export `cn` from `src/lib/cn.ts` (`export { cn } from "cn"`).
 - **`@shadcn/lint`:** Wire into `.oxlintrc.json` via `jsPlugins` to enforce design-system policies with agent-friendly error guidance.
-- **React Aria (`react-aria-components` + `react-aria`):** Only UI primitive and interaction hook layer. Do not install `@radix-ui/*`, `@base-ui/*`, or `@headlessui/*`. Build own components in `src/components/ui/*`.
-- **foxact:** Re-export used hooks through `src/lib/hooks/index.ts` (`"use client"`). Never import `foxact/*` directly outside `src/lib/hooks/**`. Do not install `usehooks-ts`, `react-use`, or `@uidotdev/usehooks`.
+- **React Aria (`react-aria-components` + `react-aria`):** Default UI primitive and interaction hook layer. Build own components in `src/components/ui/*`.
+- **foxact:** Re-export used hooks through `src/lib/hooks/index.ts` (`"use client"`). Never import `foxact/*` directly outside `src/lib/hooks/**`.
 
 ## State Hierarchy (in order of preference)
 

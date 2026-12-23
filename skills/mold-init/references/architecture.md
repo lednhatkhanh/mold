@@ -47,10 +47,10 @@ Keep the repository root minimal.
 
 ## Boundaries & Security
 
-- **Env var firewall (Zod direct):** Validate all env vars with Zod 4 directly in `src/env/server.ts` (`import "server-only"`) and `src/env/client.ts` (static `process.env.NEXT_PUBLIC_*` reads). Do **not** install `@t3-oss/env-nextjs`. `process.env` is banned everywhere else via oxlint.
+- **Env var firewall (Zod direct):** Validate all env vars with Zod 4 directly in `src/env/server.ts` (`import "server-only"`) and `src/env/client.ts` (static `process.env.NEXT_PUBLIC_*` reads). `process.env` is restricted everywhere else via oxlint.
 - **Server-only + DTO boundary:** Every file under `src/server/**` and `src/features/*/server/**` must start with `import "server-only"`. Never pass raw database rows from RSC to `"use client"` components; project to explicit serializable DTOs.
 - **Action-level authz:** Check auth & resource ownership inside `authedAction` middleware and server queries. Never rely on `proxy.ts` alone.
-- **XSS / injection bans:** Ban `dangerouslySetInnerHTML`, `eval`, `new Function`, and unvalidated dynamic `href` schemes.
+- **XSS / injection rules:** Oxlint restricts `dangerouslySetInnerHTML`, `eval`, `new Function`, and unvalidated dynamic `href` schemes.
 - **Pure `src/domain/**`:** Zero imports from `react`, `next`, `drizzle-orm`, or `src/server/**`.
 - **No cross-feature deep imports:** Features must never import another feature's internals; move shared code to `src/domain/`, `src/lib/`, or `src/components/ui/`.
 - **Explicit public return types:** Add explicit return types on exported functions in `src/domain/**`, `src/lib/**`, `queries.ts`, and `actions.ts`.

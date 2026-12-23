@@ -2,7 +2,7 @@
 
 ## Project Files
 
-- `AGENTS.md`: Concise project rules, architecture summary, state hierarchy, banned imports, commands, progressive `mold add` escalation table, and Ask vs. Decide boundary. Keep well under Antigravity's **`24,000`-byte** per-file rule cap.
+- `AGENTS.md`: Concise project rules, architecture summary, state hierarchy, restricted architectural imports, commands, progressive `mold add` escalation table, and Ask vs. Decide boundary. Keep well under Antigravity's **`24,000`-byte** per-file rule cap.
 - **Antigravity-only:** Never generate `CLAUDE.md`, `.claude/`, `.cursor/`, `.cursorrules`, `.codex/`, `.windsurfrules`, or `.github/copilot-instructions.md`. Always pass `-a antigravity` to `skills add`.
 - `.agents/hooks.json`: Native Antigravity lifecycle hooks using camelCase protojson payloads, backed by Mold's compiled Rust binary (`bin/mold hook`, <2ms startup, **zero Node.js dependency**):
   - `PostToolUse` (`edit_file|write_file`) → `mold hook post-edit` (records edited file paths into a per-conversation dirty marker under `artifactDirectoryPath/scratch/` without mutating files mid-turn).
