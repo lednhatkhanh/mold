@@ -177,7 +177,7 @@ pub struct UpgradeArgs {
     #[arg(long)]
     pub catalog: bool,
 
-    /// Remove legacy Mold v1.x `.agents/hooks/*.{ts,js,mjs,cjs}` files.
+    /// Remove legacy Mold v1.x Node hooks, unscoped `es-toolkit` maintainer skills, and stale `skills-lock.json` entries.
     #[arg(long)]
     pub cleanup_legacy: bool,
 }

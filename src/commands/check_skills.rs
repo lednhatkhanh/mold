@@ -6,9 +6,66 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::cli::CheckSkillsArgs;
 use crate::paths::home_dir;
+
+/// Maintainer-only skills shipped inside `toss/es-toolkit` (`.claude/skills/*`) that leak into
+/// consumer repositories when `skills add toss/es-toolkit` is run without `--skill`.
+pub(crate) const ES_TOOLKIT_MAINTAINER_SKILLS: &[&str] = &[
+    "compat-review",
+    "issue-label",
+    "issue-review",
+    "pr-review",
+    "pr-triage",
+    "release",
+];
+
+/// A single skill entry parsed from a workspace `skills-lock.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LockedSkillEntry {
+    /// Skill identifier / folder name under `.agents/skills/`.
+    pub name: String,
+    /// Declared `source` field (e.g. `toss/es-toolkit`, `vercel/turborepo`).
+    pub source: Option<String>,
+    /// Declared `sourceUrl` field (e.g. `https://github.com/toss/es-toolkit.git`).
+    pub source_url: Option<String>,
+}
+
+impl LockedSkillEntry {
+    /// Returns `true` when this lock entry originates from `toss/es-toolkit`.
+    #[must_use]
+    pub(crate) fn is_from_es_toolkit(&self) -> bool {
+        self.source
+            .as_deref()
+            .is_some_and(|s| s.to_ascii_lowercase().contains("toss/es-toolkit"))
+            || self
+                .source_url
+                .as_deref()
+                .is_some_and(|s| s.to_ascii_lowercase().contains("toss/es-toolkit"))
+    }
+
+    /// Returns `true` when this lock entry is one of `toss/es-toolkit`'s internal maintainer skills.
+    #[must_use]
+    pub(crate) fn is_es_toolkit_maintainer_skill(&self) -> bool {
+        ES_TOOLKIT_MAINTAINER_SKILLS.contains(&self.name.as_str()) && self.is_from_es_toolkit()
+    }
+
+    /// Returns `true` when this lock entry belongs to legacy Turborepo skills.
+    #[must_use]
+    pub(crate) fn is_turborepo_skill(&self) -> bool {
+        self.name.eq_ignore_ascii_case("turborepo")
+            || self
+                .source
+                .as_deref()
+                .is_some_and(|s| s.to_ascii_lowercase().contains("turborepo"))
+            || self
+                .source_url
+                .as_deref()
+                .is_some_and(|s| s.to_ascii_lowercase().contains("turborepo"))
+    }
+}
 
 /// A single discovered skill location.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -381,6 +438,136 @@ fn format_markdown(report: &SkillScanReport) -> String {
     }
 
     lines.join("\n")
+}
+
+/// Parses `skills-lock.json` at `project_root` (supporting both `vercel-labs/skills` object-map
+/// format and array-based lockfile schemas).
+#[must_use]
+pub(crate) fn read_skills_lock(project_root: &Path) -> Vec<LockedSkillEntry> {
+    let Ok(raw) = fs::read_to_string(project_root.join("skills-lock.json")) else {
+        return Vec::new();
+    };
+    parse_skills_lock_str(&raw)
+}
+
+fn parse_skills_lock_str(raw: &str) -> Vec<LockedSkillEntry> {
+    let Ok(val) = serde_json::from_str::<Value>(raw) else {
+        return Vec::new();
+    };
+    let Some(skills_val) = val.get("skills") else {
+        return Vec::new();
+    };
+
+    let mut entries = Vec::new();
+    match skills_val {
+        Value::Object(map) => {
+            for (name, item) in map {
+                entries.push(locked_entry_from_value(name, item));
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                if let Some(name) = item.get("name").and_then(Value::as_str) {
+                    entries.push(locked_entry_from_value(name, item));
+                }
+            }
+        }
+        _ => {}
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    entries
+}
+
+fn locked_entry_from_value(name: &str, item: &Value) -> LockedSkillEntry {
+    LockedSkillEntry {
+        name: name.to_owned(),
+        source: item
+            .get("source")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        source_url: item
+            .get("sourceUrl")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+    }
+}
+
+/// Checks whether an installed project skill directory is one of the 6 leaked `toss/es-toolkit`
+/// maintainer skills (`compat-review`, `issue-label`, `issue-review`, `pr-review`, `pr-triage`,
+/// `release`), avoiding false positives on custom user skills of the same name.
+#[must_use]
+pub(crate) fn is_es_toolkit_maintainer_skill_on_disk(
+    project_root: &Path,
+    skill_name: &str,
+    skill_dir: &Path,
+    lock_entries: &[LockedSkillEntry],
+) -> bool {
+    if !ES_TOOLKIT_MAINTAINER_SKILLS.contains(&skill_name) || is_es_toolkit_repo(project_root) {
+        return false;
+    }
+    if lock_entries
+        .iter()
+        .any(|e| e.name == skill_name && e.is_from_es_toolkit())
+    {
+        return true;
+    }
+    fs::read_to_string(skill_dir.join("SKILL.md"))
+        .is_ok_and(|content| content.to_ascii_lowercase().contains("es-toolkit"))
+}
+
+pub(crate) fn is_es_toolkit_repo(project_root: &Path) -> bool {
+    fs::read_to_string(project_root.join("package.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| v.get("name").and_then(Value::as_str).map(str::to_owned))
+        .is_some_and(|name| name == "es-toolkit")
+}
+
+/// Prunes matching entries from `skills-lock.json` content, returning `Some(formatted_json)` only
+/// when at least one entry was removed. Output uses recursive sorted keys + 2-space indentation +
+/// trailing newline, matching `vercel-labs/skills` `stringifyLock` and `oxfmt`.
+pub(crate) fn prune_skills_lock_json(
+    raw: &str,
+    mut should_remove: impl FnMut(&LockedSkillEntry) -> bool,
+) -> Option<String> {
+    let mut root = serde_json::from_str::<Value>(raw).ok()?;
+    let skills_val = root.get_mut("skills")?;
+    let mut removed = false;
+
+    match skills_val {
+        Value::Object(map) => {
+            let keys_to_remove: Vec<String> = map
+                .iter()
+                .filter_map(|(name, item)| {
+                    let entry = locked_entry_from_value(name, item);
+                    should_remove(&entry).then(|| name.clone())
+                })
+                .collect();
+            for key in keys_to_remove {
+                map.remove(&key);
+                removed = true;
+            }
+        }
+        Value::Array(arr) => {
+            let before = arr.len();
+            arr.retain(|item| {
+                let Some(name) = item.get("name").and_then(Value::as_str) else {
+                    return true;
+                };
+                let entry = locked_entry_from_value(name, item);
+                !should_remove(&entry)
+            });
+            removed = arr.len() != before;
+        }
+        _ => return None,
+    }
+
+    if !removed {
+        return None;
+    }
+    serde_json::to_string_pretty(&root)
+        .ok()
+        .map(|s| format!("{s}\n"))
 }
 
 #[cfg(test)]

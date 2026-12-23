@@ -124,7 +124,7 @@
     { "id": "moon-debug-task", "githubRepo": "moonrepo/moon", "installCmd": "pnpm dlx skills add moonrepo/moon --skill debug-task -a antigravity -p -y", "notes": "Moon monorepo mode only; always pass --skill debug-task -a antigravity" },
     { "id": "react-aria", "installCmd": "pnpm dlx skills add https://react-aria.adobe.com -a antigravity -p -y", "notes": "Next.js UI primitive layer" },
     { "id": "next-safe-action", "githubRepo": "next-safe-action/skills", "installCmd": "pnpm dlx skills add next-safe-action/skills -a antigravity -p --exclude safe-action-forms -y", "notes": "Exclude safe-action-forms; conditionally include better-auth/tanstack-query skills" },
-    { "id": "es-toolkit", "githubRepo": "toss/es-toolkit", "installCmd": "pnpm dlx skills add toss/es-toolkit -a antigravity -p -y", "notes": "Apply native-JS/TS-first restraint rule" },
+    { "id": "es-toolkit", "githubRepo": "toss/es-toolkit", "installCmd": "pnpm dlx skills add toss/es-toolkit --skill guide --skill migrate --skill recommend -a antigravity -p -y", "notes": "Scope to consumer skills (guide, migrate, recommend); apply native-JS/TS-first restraint rule" },
     { "id": "better-auth", "githubRepo": "better-auth/skills", "installCmd": "pnpm dlx skills add better-auth/skills -a antigravity -p -y", "notes": "Auth projects only; pair with https://better-auth.com/llms.txt" },
     { "id": "drizzle-kit", "installCmd": "pnpm approve drizzle-kit", "notes": "DB projects only; pnpm 12 native skill — never combine with drizzle-kit skills" }
   ]

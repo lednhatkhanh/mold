@@ -57,7 +57,7 @@
   - Terraform / GCP: `terraform-style-guide`, `terraform-test`, `refactor-module`, `gcloud`.
 - **Project-only skills (always installed with `-a antigravity -p -y`):**
   - Moon monorepo: `moonrepo/moon --skill debug-task -a antigravity -p -y`
-  - Next.js: `https://react-aria.adobe.com`, `next-safe-action/skills --exclude safe-action-forms`, `toss/es-toolkit`
+  - Next.js: `https://react-aria.adobe.com`, `next-safe-action/skills --exclude safe-action-forms`, `toss/es-toolkit --skill guide --skill migrate --skill recommend`
   - Auth: `better-auth/skills` (no Better Auth MCP)
   - Drizzle: `pnpm approve drizzle-kit` (pnpm 12 native skill, no Drizzle MCP)
 
