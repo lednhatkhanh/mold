@@ -10,6 +10,10 @@ variables {
 run "dev_defaults_disable_deletion_protection_and_cloud_sql" {
   command = plan
 
+  variables {
+    enable_database_secret = false
+  }
+
   assert {
     condition     = google_cloud_run_v2_service.app.deletion_protection == false
     error_message = "Dev Cloud Run services should default deletion_protection to false for clean teardown"
@@ -18,6 +22,11 @@ run "dev_defaults_disable_deletion_protection_and_cloud_sql" {
   assert {
     condition     = length(google_sql_database_instance.main) == 0
     error_message = "Cloud SQL should not be provisioned unless enable_cloud_sql is true"
+  }
+
+  assert {
+    condition     = length(google_secret_manager_secret.database_url) == 0
+    error_message = "Database URL secret should not be provisioned for stateless services"
   }
 
   assert {

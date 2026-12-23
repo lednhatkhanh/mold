@@ -2,14 +2,14 @@
 name: mold-add-auth
 description: >-
   Adds Better Auth to a Mold Next.js/TypeScript project with exact-pinned versioning,
-  better-auth/skills, optional safe-action-better-auth skill, Zod-direct server env
-  validation, and authedAction middleware integration (no Better Auth MCP by default).
-  Use when adding authentication to a Mold project.
+  Antigravity-only better-auth/skills, optional safe-action-better-auth skill,
+  Zod-direct server env validation, and authedAction middleware integration (no
+  Better Auth MCP by default). Use when adding authentication to a Mold project.
 ---
 
 # mold-add-auth
 
-Add Better Auth cleanly to a Mold project.
+Add Better Auth cleanly to a Mold Next.js project.
 
 ## Rules
 
@@ -20,12 +20,9 @@ Add Better Auth cleanly to a Mold project.
 
 ## Steps
 
-1. Install exact-pinned latest `better-auth` via pnpm and record it in `pnpm-workspace.yaml` `catalog`.
-2. Install project skills:
-   - `pnpm dlx skills add better-auth/skills -p -y`
-   - If `next-safe-action/skills` is used, include `safe-action-better-auth` (still exclude `safe-action-forms`).
-3. Add required auth secrets/URLs (e.g., `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`) to `src/env/server.ts` using Zod 4 directly.
-4. Create `src/server/auth.ts` starting with `import "server-only"` (adapt from [resources/auth.ts.tmpl](./resources/auth.ts.tmpl)) and configure secondary storage (e.g. Redis) for rate limiting in production rather than in-memory state.
-5. Replace the fail-closed `authedAction` stub in `src/lib/safe-action.ts` with [resources/safe-action-authed.ts.tmpl](./resources/safe-action-authed.ts.tmpl) so authenticated mutations receive typed `ctx.session`.
-6. If Drizzle is installed, generate/commit the Better Auth schema and SQL migration via `drizzle-kit`.
-7. Verify with `pnpm verify:fast` and run `node <mold-root>/scripts/check-global-skills.ts --project .` to confirm no duplicate skills.
+1. Run `<mold-root>/bin/mold add auth --target . --force --install` to exact-pin `better-auth` in `pnpm-workspace.yaml` `catalog:`, scaffold `src/server/auth.ts` and `src/lib/safe-action.ts` (`authedAction` wired to real sessions), install deps, and install `better-auth/skills` with `-a antigravity -p -y`.
+2. If `next-safe-action/skills` is used, include `safe-action-better-auth` (still exclude `safe-action-forms` and pass `-a antigravity`).
+3. Add required auth secrets/URLs (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`) to `src/env/server.ts` using Zod 4 directly.
+4. Configure secondary storage (e.g. Redis) for rate limiting in production rather than in-memory state.
+5. If Drizzle is installed, generate/commit the Better Auth schema and SQL migration via `drizzle-kit`.
+6. Verify with `pnpm verify:fast` and run `<mold-root>/bin/mold check-skills --project .` to confirm zero duplicate skills.

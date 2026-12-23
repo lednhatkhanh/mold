@@ -33,6 +33,12 @@ variable "enable_cloud_sql" {
   default     = false
 }
 
+variable "enable_database_secret" {
+  description = "Whether to provision a Secret Manager secret for DATABASE_URL (auto-enabled when enable_cloud_sql is true)"
+  type        = bool
+  default     = __ENABLE_DATABASE_SECRET__
+}
+
 variable "environment" {
   description = "Target deployment environment (dev, staging, or prod)"
   type        = string

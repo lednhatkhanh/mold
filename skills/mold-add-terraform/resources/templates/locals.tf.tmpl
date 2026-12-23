@@ -6,13 +6,15 @@ locals {
     var.environment == "prod",
   )
 
+  needs_database_secret = var.enable_database_secret || var.enable_cloud_sql
+
   required_apis = toset(concat(
     [
       "artifactregistry.googleapis.com",
       "iam.googleapis.com",
       "run.googleapis.com",
-      "secretmanager.googleapis.com",
     ],
+    local.needs_database_secret ? ["secretmanager.googleapis.com"] : [],
     var.enable_cloud_sql ? ["sqladmin.googleapis.com"] : [],
   ))
 

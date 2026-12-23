@@ -25,6 +25,8 @@ resource "google_service_account" "runtime" {
 }
 
 resource "google_secret_manager_secret" "database_url" {
+  count = local.needs_database_secret ? 1 : 0
+
   secret_id = "${local.name_prefix}-database-url"
 
   replication {
@@ -35,7 +37,9 @@ resource "google_secret_manager_secret" "database_url" {
 }
 
 resource "google_secret_manager_secret_iam_member" "runtime_database_url" {
-  secret_id = google_secret_manager_secret.database_url.secret_id
+  count = local.needs_database_secret ? 1 : 0
+
+  secret_id = google_secret_manager_secret.database_url[0].secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.runtime.email}"
 }

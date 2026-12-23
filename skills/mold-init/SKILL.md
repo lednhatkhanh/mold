@@ -1,55 +1,50 @@
 ---
 name: mold-init
 description: >-
-  Scaffolds and configures a new Mold v2.0 project — standalone Next.js (TypeScript),
-  standalone Rust (Axum/SQLx/Tokio/Utoipa/Jiff/Moka/Bon/Testcontainers), or a Moon
-  polyglot monorepo combining Next.js, Rust, Go-ready toolchains, and optional GCP
-  Terraform (setup + teardown) — with global-skill deduplication and stack-aware
-  Antigravity hooks. Use when initializing, bootstrapping, or setting up a new project
-  with Mold.
+  Scaffolds and configures a new Mold v2.1 project — standalone Next.js (TypeScript),
+  standalone Rust (Axum/Tokio/Utoipa/Jiff/Bon, with opt-in Postgres & Moka), or a
+  Moon polyglot monorepo combining Next.js, Rust, and optional GCP Terraform — with
+  Antigravity-only skill deduplication, native Rust hooks, and agent-decided opt-ins.
+  Use when initializing, bootstrapping, or setting up a new project with Mold.
 ---
 
 # mold-init
 
-Initialize a new project following **Mold v2.0** standards. Every stack is modular — never scaffold Next.js, Moon, Rust, or Terraform unless selected. Reuse globally installed skills without duplication, run the deterministic scaffolder (`scripts/scaffold.ts`), and verify before handoff.
+Initialize a new project following **Mold v2.1** standards (100% **Antigravity-only**, zero manual CLI commands required from the user). Every stack is modular — never scaffold Next.js, Moon, Rust, Postgres, Moka, or Terraform unless selected or inferred.
 
 ## Steps
 
-### 1. Confirm topology, stack(s), and opt-ins (ask first)
+### 1. Infer topology, stack(s), and opt-ins automatically (minimize questions)
 
-Before writing files, ask the user:
-1. **Repository topology:**
-   - **Single-stack repo** (`--topology single`, no Moon overhead) **or**
-   - **Moon monorepo** (`--topology monorepo`, `.moon/` workspace — Turborepo is dropped completely)?
-2. **Active stack(s):**
-   - **Next.js App Router + TypeScript** (`nextjs`)
-   - **Rust backend** (`rust` — Axum, SQLx, Tokio, Utoipa + Scalar, Jiff, Moka, Bon, Testcontainers Postgres)
-   - **Both** (`nextjs,rust` — requires Moon monorepo; optional `go` toolchain block also supported)
-3. **Optional modules:**
-   - **GCP Terraform (`--terraform`):** Cloud Run v2 + Artifact Registry + Secret Manager + optional Cloud SQL + setup/teardown scripts + mock `.tftest.hcl` tests?
-   - *(Only if `nextjs` is selected):* **Drizzle ORM** (`--drizzle`), **Better Auth** (`--auth`), or **TanStack Query v5** (`--query`)? Do **not** install Jotai up front.
+Read the user's prompt (and any existing README / PRD / spec in the workspace) and apply Mold's **Capability Inference Matrix**:
 
-### 2. Run the deterministic scaffolder
+| Decision | Default / Rule |
+|---|---|
+| **Topology** | **1 stack** (`nextjs` alone or `rust` alone) → `--topology single` (zero Moon overhead). **2+ stacks/apps** → `--topology monorepo` (Moon). |
+| **Next.js Core** | Always required: Next.js, React 19, Tailwind v4, `cn`, `@shadcn/lint`, React Aria, **`es-toolkit`**, **`foxact`** (`#/lib/hooks/index.ts`), `next-safe-action`, `@tanstack/react-form`, Zod 4 env firewall, Oxlint, Oxfmt, Vitest, Playwright, `knip`, `lefthook`. |
+| **Next.js `nuqs`** (`--nuqs`) | **Recommended — Agent decides:** Enable `--nuqs` automatically for interactive apps, dashboards, SaaS, search/filters/tabs/pagination. Omit only for pure static/marketing/docs sites with zero URL query state. |
+| **Next.js opt-ins** | `--drizzle` when Next.js directly owns a Postgres DB (not when a Rust backend owns it); `--auth` when login/users/accounts/teams/roles are needed; `--query` when live polling/infinite lists/client cache sync are needed. Never install Jotai up front. |
+| **Rust Core** | Always required: `axum`, `tokio`, `tower-http`, `utoipa` + `utoipa-axum` + `utoipa-scalar` (`/docs`), `jiff`, `bon`, `thiserror`, `anyhow`, `tracing`, `secrecy`, `uuid` v7. Boots immediately with **zero `DATABASE_URL`**. |
+| **Rust opt-ins** | **Agent decides:** Enable `--rust-db` (`sqlx` Postgres + `jiff-sqlx` + `migrations/` + Testcontainers) only when the service persists relational data; omit for stateless proxies, webhooks, gateways, or compute workers. Enable `--rust-cache` (`moka::future::Cache`) only for read-heavy lookup/upstream/token caching. |
+| **GCP Terraform** (`--terraform`) | Enable when deploying to GCP / Cloud Run / Cloud SQL. Automatically gates Secret Manager `database_url` on whether a DB is active. |
 
-Resolve the Mold plugin root (two directories above this `SKILL.md`) and run `scripts/scaffold.ts` with only the chosen flags:
+- **If the user already described what they are building** (e.g., *"Create a stateless Rust webhook proxy on Cloud Run"* or *"Build a Next.js SaaS task tracker with login and Postgres"*): state the inferred blueprint in 2–3 concise lines and proceed directly to Step 2.
+- **If the prompt is vague** (e.g., *"Initialize this project with mold"* with no app description): use Antigravity's native **`ask_question`** tool with at most 2 compact multiple-choice questions (putting `(Recommended)` first) so the user can confirm in 1 click without typing flags.
+
+### 2. Run the native Rust scaffolder (`bin/mold`)
+
+Resolve the Mold plugin root (two directories above this `SKILL.md`) and run `<mold-root>/bin/mold init` (auto-compiles the native Rust binary silently on first run, then executes in ~1ms):
 
 ```bash
-# Example A: Standalone Next.js app (zero Rust, zero Moon, zero Terraform)
-node <mold-root>/scripts/scaffold.ts --target . --topology single --stacks nextjs --install --skills
+# Example A: Interactive Next.js app (single repo, nuqs enabled)
+<mold-root>/bin/mold init --target . --topology single --stacks nextjs --nuqs --install --skills
 
-# Example B: Standalone Rust backend + GCP Terraform (zero Node/pnpm, zero Next.js, zero Moon)
-node <mold-root>/scripts/scaffold.ts --target . --topology single --stacks rust --terraform
+# Example B: Stateless Rust API + GCP Terraform (100% Node-free, zero DB)
+<mold-root>/bin/mold init --target . --topology single --stacks rust --terraform
 
-# Example C: Polyglot Moon monorepo (Next.js + Rust + GCP Terraform)
-node <mold-root>/scripts/scaffold.ts --target . --topology monorepo --stacks nextjs,rust --terraform --install --skills
+# Example C: Polyglot Moon monorepo (Next.js + nuqs + Rust API with Postgres & Moka + GCP Terraform)
+<mold-root>/bin/mold init --target . --topology monorepo --stacks nextjs,rust --nuqs --rust-db --rust-cache --terraform --install --skills
 ```
-
-What `scaffold.ts` does deterministically:
-- **Next.js stack (`nextjs`):** Detects active Node LTS + pnpm 12, writes `.nvmrc`, `package.json` (`"type": "module"`, `"imports": { "#/*": "./src/*" }`, `catalog:` refs), `pnpm-workspace.yaml` (`minimumReleaseAge: 1440`, `allowBuilds`, exact-pinned `0.x`/`rc` catalog), Oxlint (`@shadcn/lint`), Oxfmt, strict TS, Next.js 16.5 (`cacheComponents: true`, `reactCompiler: true`), starters, and 3 golden React Aria UI primitives (unless `--minimal`).
-- **Rust stack (`rust`):** Writes `rust-toolchain.toml`, `Cargo.toml` (`edition = "2024"`, `clippy::mod_module_files = "deny"` banning `mod.rs`), `clippy.toml`, `deny.toml`, `Dockerfile`, `migrations/0001_init.sql`, named-module `src/*` starters (`axum`, `sqlx`, `jiff`, `jiff-sqlx`, `utoipa`, `utoipa-axum`, `utoipa-scalar`, `moka`, `bon`, `thiserror`, `anyhow`, `tracing`, `secrecy`), Testcontainers Postgres integration test in `tests/api_postgres.rs`, and `.githooks/` (in standalone mode).
-- **Moon monorepo (`monorepo`):** Writes `.moon/workspace.yml`, `.moon/toolchains.yml`, `.moon/tasks/*.yml` (only for active stacks), `.prototools`, `.dockerignore`, and per-project `moon.yml` files. Installs `@moonrepo/cli` when JS/pnpm is present and installs `moonrepo/moon --skill debug-task` only if not already global.
-- **GCP Terraform (`--terraform`):** Writes `infra/gcp/` (`terraform.tf`, `providers.tf`, `variables.tf`, `locals.tf`, `main.tf`, `outputs.tf`, `terraform.tfvars.example`, `scripts/{setup,teardown}.sh`, and offline `mock_provider` `tests/*.tftest.hcl`).
-- **Harness:** Composes a lean, stack-specific `AGENTS.md` and stack-aware `.agents/hooks/{post-edit,on-stop}.ts`.
 
 Read focused references only if customizing Next.js/TS defaults:
 - [references/toolchain.md](./references/toolchain.md)
@@ -63,6 +58,7 @@ Read focused references only if customizing Next.js/TS defaults:
 - **If Drizzle requested (`nextjs`):** follow `mold-add-drizzle`.
 - **If Better Auth requested (`nextjs`):** follow `mold-add-auth`.
 - **If standalone Rust:** optionally enable `.githooks` via `git config core.hooksPath .githooks`.
+- **Mid-project promotion later:** whenever a new feature later needs `nuqs`, `drizzle`, `auth`, `query`, `rust-db`, `rust-cache`, or `terraform`, run `<mold-root>/bin/mold add <capability> --target . --install` instead of hand-editing versions or boilerplate.
 
 ### 4. Verify before handoff
 
@@ -71,5 +67,5 @@ Read focused references only if customizing Next.js/TS defaults:
    - Standalone Next.js: `pnpm format && pnpm verify:fast`
    - Standalone Rust: `cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --lib --bins`
    - If `--terraform`: `cd infra/gcp && terraform fmt -check -recursive && terraform init -backend=false -input=false && terraform validate && terraform test`
-2. Run `node <mold-root>/scripts/audit-project.ts --project .` and confirm **zero** Critical/Recommended findings and **zero** global/project skill overlaps.
-3. Report: chosen topology/stacks, pinned versions, installed project skills vs. reused global skills, and verification output.
+2. Run `<mold-root>/bin/mold audit --project .` and confirm **zero** Critical/Recommended findings and **zero** global/project skill overlaps.
+3. Report: chosen topology/stacks, inferred opt-ins, installed Antigravity project skills vs. reused global skills, and verification output.

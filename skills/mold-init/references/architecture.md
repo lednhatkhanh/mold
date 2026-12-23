@@ -9,9 +9,8 @@ Keep the repository root minimal.
 .
 ├─ AGENTS.md
 ├─ .agents/
-│  ├─ hooks.json
-│  ├─ hooks/{post-edit,on-stop}.ts
-│  └─ skills/                    # Project-only skills (never duplicate global skills)
+│  ├─ hooks.json                 # Invokes native Rust `mold hook` (<2ms, zero Node dep)
+│  └─ skills/                    # Project-only Antigravity skills (never duplicate global skills)
 ├─ pnpm-workspace.yaml
 ├─ .oxlintrc.json · oxfmt.config.ts · tsconfig.json · next.config.ts
 ├─ knip.json · lefthook.yml · vitest.config.ts · playwright.config.ts
@@ -35,7 +34,7 @@ Keep the repository root minimal.
 
 ### Moon monorepo layout
 - Root holds `.moon/{workspace,toolchains}.yml`, `.moon/tasks/*.yml`, `.prototools`, `.dockerignore` (with `.moon/cache`), `pnpm-workspace.yaml` (when JS/TS is active), `Cargo.toml` workspace (when Rust is active), shared configs, `AGENTS.md`, and `.agents/`.
-- Apps live under `apps/web/src/...`, TS libraries under `packages/*/src/...`, Rust/Go services under `services/*/src/...`, and optional GCP Terraform under `infra/gcp/`.
+- Apps live under `apps/web/src/...`, TS libraries under `packages/*/src/...`, Rust services under `services/*/src/...`, and optional GCP Terraform under `infra/gcp/`.
 - Web app lives at `apps/web/src/...` (same internal structure as above).
 - Shared packages live at `packages/<pkg>/src/...` with explicit `package.json` `exports` — never deep-import across packages.
 

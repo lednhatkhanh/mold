@@ -7,7 +7,7 @@
 - **pnpm:** Latest pnpm 12+, recorded in `packageManager`.
   - Centralize shared dependency versions in `pnpm-workspace.yaml` under `catalog:`.
   - Keep supply-chain protections enabled: `minimumReleaseAge: 1440` and an explicit `allowBuilds:` allowlist.
-  - Enable pnpm 12.11+ native dependency skills: `skills: { dirs: [".agents/skills"] }`.
+  - Enable pnpm 12.11+ native dependency skills globally in `~/.config/pnpm/config.yaml` (`skills.dirs: [".agents/skills"]`) and approve per-project with `pnpm approve <pkg>` (never put non-empty `skills.dirs` in project `pnpm-workspace.yaml`).
   - Exact-pin all `0.x`, `beta`, and `rc` packages (`oxfmt`, `@shadcn/lint`, `cn`, `foxact`, `drizzle-orm`, `drizzle-kit`, `better-auth`).
 
 ## TypeScript

@@ -9,8 +9,8 @@ output "cloud_run_service_url" {
 }
 
 output "database_url_secret_id" {
-  description = "Secret Manager secret ID for DATABASE_URL"
-  value       = google_secret_manager_secret.database_url.secret_id
+  description = "Secret Manager secret ID for DATABASE_URL (null when no database secret is enabled)"
+  value       = length(google_secret_manager_secret.database_url) > 0 ? google_secret_manager_secret.database_url[0].secret_id : null
 }
 
 output "runtime_service_account_email" {
