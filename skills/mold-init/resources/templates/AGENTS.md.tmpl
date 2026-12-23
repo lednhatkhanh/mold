@@ -20,11 +20,11 @@ This project follows **Mold v2.2** standards (Next.js App Router, TypeScript-onl
 - **Pure domain:** `src/domain/**` must not import `react`, `next`, `drizzle-orm`, or `src/server/**`.
 - **Feature boundaries:** Features never import another feature's internals; move shared code to `src/domain/`, `src/lib/`, or `src/components/ui/`. In monorepos, import packages only through `package.json` `exports`.
 - **Server-only & DTOs:** Start every file in `src/server/**` and `src/features/*/server/**` with `import "server-only"`. Never pass raw DB rows directly from RSC to `"use client"`.
-- **Env firewall:** Validate env vars with **Zod 4 directly** in `src/env/server.ts` and `src/env/client.ts` (declare `NEXT_PUBLIC_*` keys in `src/env/env.d.ts` for static dot access; no `@t3-oss/env-nextjs`). `process.env` is banned outside `src/env/**`.
+- **Env firewall:** Validate env vars with **Zod 4 directly** in `src/env/server.ts` and `src/env/client.ts` (declare `NEXT_PUBLIC_*` keys in `src/env/env.d.ts` for static dot access). `process.env` is restricted outside `src/env/**`.
 - **Errors:** Use `Result<T, E>` (`#/lib/result.ts`) for expected failures and exhaustive `switch` checks. Prefer discriminated unions over multi-boolean state flags.
 - **Explicit return types:** Annotate return types on exported functions in `src/domain/**`, `src/lib/**`, `queries.ts`, and `actions.ts`.
 - **Zero escapes:** No `any`, `!`, `as unknown as`, `@ts-ignore`, uncommented disables, or `console.*` in `src/**`.
-- **Security:** Enforce authz inside `authedAction` middleware and server queries (never rely on `proxy.ts` alone; `authedAction` fails closed until `mold-add-auth` is wired). Ban `dangerouslySetInnerHTML`, `eval`, `new Function`, and unvalidated dynamic `href` schemes.
+- **Security:** Enforce authz inside `authedAction` middleware and server queries (never rely on `proxy.ts` alone; `authedAction` fails closed until `mold-add-auth` is wired). Avoid `dangerouslySetInnerHTML`, `eval`, `new Function`, and unvalidated dynamic `href` schemes (enforced by Oxlint).
 
 ## UI, State & Data
 
@@ -50,19 +50,6 @@ This project follows **Mold v2.2** standards (Next.js App Router, TypeScript-onl
 | `next/head` | App Router Metadata API |
 | `foxact`, `foxact/*` (outside `src/lib/hooks/**`) | `#/lib/hooks/index.ts` |
 | `#/server/*`, `**/server/**` (inside `src/components/**` or `src/domain/**`) | Pass serializable DTOs from RSC / Server Actions |
-
-## Disallowed Dependencies (Do Not Install)
-
-| Do not install | Use instead |
-|---|---|
-| `lodash`, `lodash/*`, `lodash-es` | Native JS/TS or `es-toolkit` |
-| `moment`, `date-fns`, `dayjs` | Native `Temporal` |
-| `clsx`, `tailwind-merge`, `classnames` | `#/lib/cn.ts` (`cn`) |
-| `@radix-ui/*`, `@base-ui/*`, `@headlessui/*` | `react-aria-components` / `react-aria` |
-| `usehooks-ts`, `react-use`, `@uidotdev/usehooks` | `#/lib/hooks/index.ts` |
-| `zustand`, `redux`, `@reduxjs/toolkit` | RSC / `nuqs` / TanStack Query / opt-in Jotai |
-| `react-hook-form`, `@hookform/*`, `formik` | `@tanstack/react-form` |
-| `@t3-oss/env-nextjs` | Direct Zod 4 in `src/env/{server,client}.ts` |
 
 ## Runtime Debugging & Testing
 

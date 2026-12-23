@@ -21,10 +21,7 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-deny = [
-  { crate = "chrono", reason = "Use jiff (and jiff-sqlx) for date and time handling." },
-  { crate = "openssl-sys", reason = "Use pure-Rust rustls instead of OpenSSL." },
-]
+deny = []
 
 [sources]
 unknown-registry = "deny"

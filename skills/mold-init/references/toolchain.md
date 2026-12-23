@@ -39,9 +39,9 @@
   - Enforce `unicorn/filename-case: ["error", { "case": "kebabCase" }]` and `unicorn/no-abusive-eslint-disable`.
   - Enforce `typescript/consistent-type-definitions: ["error", "type"]` (disabled for `**/*.d.ts`) and `typescript/explicit-module-boundary-types` on public boundaries (`**/src/domain/**/*.ts`, `**/src/lib/**/*.ts`, `**/src/features/*/queries.ts`, `**/src/features/*/actions.ts`).
   - Enforce `jsx-a11y`, `import/no-cycle`, `no-console`, `node/no-process-env` (off in `**/src/env/**/*.ts`, root `*.config.{ts,mjs,js}`, `scripts/**/*`, and `e2e/**/*.{ts,tsx}`), `no-script-url`, and `react/jsx-no-script-url`.
-  - Keep `no-restricted-imports` strictly to **installed** packages (`next/router`, `next/head`, `foxact` / `foxact/*`) plus `**/src/domain/**/*.ts` purity (never bloat `.oxlintrc.json` with uninstalled libraries; track those in `AGENTS.md` and `mold-audit`).
+  - Keep `no-restricted-imports` strictly to **installed** packages (`next/router`, `next/head`, `foxact` / `foxact/*`) plus `**/src/domain/**/*.ts` purity (never bloat `.oxlintrc.json` with uninstalled libraries).
   - Ignore `.next/**`, `out/**`, `coverage/**`, `next-env.d.ts`, and `.agents/skills/**`.
-  - Enforce zero escapes: no `any`, `!`, `as unknown as`, `@ts-ignore`, or uncommented disables.
+  - Enforce zero escapes via Oxlint: no `any`, `!`, `@ts-ignore`, or uncommented disables.
 - **Formatter:** `oxfmt` configured in `oxfmt.config.ts` (never CLI formatting flags).
   - Enable `sortImports`.
   - Enable `sortTailwindcss` with `stylesheet: "src/app/globals.css"` and `functions: ["cn"]`.

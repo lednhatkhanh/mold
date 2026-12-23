@@ -2,11 +2,13 @@
 //!
 //! Runs in <2ms with zero Node.js dependency across Next.js, Rust, Moon, and Terraform repos.
 
+use std::collections::BTreeSet;
 use std::env;
-use std::fs;
-use std::io::{self, Read};
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -14,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::cli::{HookArgs, HookEvent};
 use crate::commands::audit::discover_terraform_roots;
 use crate::paths::home_dir;
+
+static CONSUME_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,8 +50,8 @@ struct StopPayload {
     continuation_active: Option<bool>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct DirtyState {
+#[derive(Debug, Default, Deserialize)]
+struct LegacyDirtyState {
     files: Vec<String>,
 }
 
@@ -55,6 +59,22 @@ struct DirtyState {
 struct StopContinueOutput<'a> {
     decision: &'static str,
     reason: &'a str,
+}
+
+#[derive(Debug, Default)]
+struct TouchedGroups<'a> {
+    js_files: Vec<&'a str>,
+    oxfmt_files: Vec<&'a str>,
+    rust_files: Vec<&'a str>,
+    tf_files: Vec<&'a str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum VerificationGate {
+    Moon { bin: PathBuf },
+    PnpmVerifyFast,
+    Rust,
+    Terraform { root: PathBuf },
 }
 
 const JS_EXTS: &[&str] = &[
@@ -125,16 +145,11 @@ fn handle_post_edit(raw: &str) -> Result<()> {
         fs::create_dir_all(parent)?;
     }
 
-    let mut state: DirtyState = fs::read_to_string(&marker)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-
-    if !state.files.contains(&file_path) {
-        state.files.push(file_path);
-    }
-
-    fs::write(&marker, format!("{}\n", serde_json::to_string(&state)?))?;
+    // Atomic POSIX O_APPEND single-line write so parallel PostToolUse hooks never drop paths.
+    let mut line = serde_json::to_string(&file_path)?;
+    line.push('\n');
+    let mut file = OpenOptions::new().create(true).append(true).open(&marker)?;
+    file.write_all(line.as_bytes())?;
     Ok(())
 }
 
@@ -155,16 +170,13 @@ fn handle_on_stop(raw: &str) -> Result<Option<String>> {
         payload.conversation_id.as_deref(),
         payload.artifact_directory_path.as_deref(),
     );
+    let legacy_marker = legacy_dirty_marker_path(
+        payload.conversation_id.as_deref(),
+        payload.artifact_directory_path.as_deref(),
+    );
 
-    let Ok(marker_raw) = fs::read_to_string(&marker) else {
-        // No code edits recorded during this turn (e.g. Q&A or planning turn) — skip verification.
-        return Ok(None);
-    };
-    let _ = fs::remove_file(&marker);
-
-    let state: DirtyState = serde_json::from_str(&marker_raw).unwrap_or_default();
-    let touched: Vec<String> = state
-        .files
+    let recorded = consume_dirty_files(&marker, &legacy_marker);
+    let touched: Vec<String> = recorded
         .into_iter()
         .filter(|f| Path::new(f).exists())
         .collect();
@@ -173,80 +185,215 @@ fn handle_on_stop(raw: &str) -> Result<Option<String>> {
     }
 
     let cwd = resolve_workspace_root(&payload);
-    let js_files: Vec<&str> = touched
-        .iter()
-        .map(String::as_str)
-        .filter(|f| has_ext(Path::new(f), JS_EXTS))
-        .collect();
-    let oxfmt_files: Vec<&str> = touched
-        .iter()
-        .map(String::as_str)
-        .filter(|f| has_ext(Path::new(f), JS_EXTS) || has_ext(Path::new(f), YAML_EXTS))
-        .collect();
-    let rust_files: Vec<&str> = touched
-        .iter()
-        .map(String::as_str)
-        .filter(|f| has_ext(Path::new(f), RUST_EXTS))
-        .collect();
-    let tf_files: Vec<&str> = touched
-        .iter()
-        .map(String::as_str)
-        .filter(|f| has_ext(Path::new(f), TF_EXTS))
-        .collect();
+    let groups = classify_touched_files(&touched);
 
     // 1. Batch safe autofix & formatting once at turn end.
     let bin_dir = cwd.join("node_modules").join(".bin");
     if bin_dir.is_dir() {
-        if !js_files.is_empty() {
+        if !groups.js_files.is_empty() {
             let oxlint = bin_dir.join("oxlint");
             if oxlint.is_file() {
                 let mut args = vec!["--fix", "--no-error-on-unmatched-pattern"];
-                args.extend(js_files.iter().copied());
+                args.extend(groups.js_files.iter().copied());
                 let _ = run_silent(&oxlint, &args, &cwd);
             }
         }
-        if !oxfmt_files.is_empty() {
+        if !groups.oxfmt_files.is_empty() {
             let oxfmt = bin_dir.join("oxfmt");
             if oxfmt.is_file() {
                 let mut args = vec!["--no-error-on-unmatched-pattern"];
-                args.extend(oxfmt_files.iter().copied());
+                args.extend(groups.oxfmt_files.iter().copied());
                 let _ = run_silent(&oxfmt, &args, &cwd);
             }
         }
     }
 
-    if !rust_files.is_empty() && cwd.join("Cargo.toml").is_file() {
+    if !groups.rust_files.is_empty() && cwd.join("Cargo.toml").is_file() {
         let _ = run_silent(Path::new("cargo"), &["fmt", "--all"], &cwd);
     }
 
     let tf_roots = discover_terraform_roots(&cwd);
-    if !tf_files.is_empty() {
+    if !groups.tf_files.is_empty() {
         for tf_dir in &tf_roots {
             let _ = run_silent(Path::new("terraform"), &["fmt", "-recursive"], tf_dir);
         }
     }
 
-    // 2. Run the stack-appropriate fast verification gate.
+    // 2. Run every applicable fast verification gate independently.
     let moon_bin = if cwd.join(".moon").join("workspace.yml").is_file() {
         resolve_moon_bin(&cwd)
     } else {
         None
     };
 
-    let (gate_label, failure) = if let Some(moon) = moon_bin {
-        (
-            "moon run :verify-fast --affected",
-            run_gate(&moon, &["run", ":verify-fast", "--affected"], &cwd),
+    let gates = plan_verification_gates(&cwd, &groups, &tf_roots, moon_bin);
+    let mut failures = Vec::new();
+    for gate in gates {
+        if let Some((label, details)) = execute_gate(&gate, &cwd) {
+            failures.push((label, details));
+        }
+    }
+
+    if failures.is_empty() {
+        return Ok(None);
+    }
+
+    let summary = if failures.len() == 1 {
+        let (label, details) = &failures[0];
+        format!(
+            "{label} failed (note: touched files may have been auto-formatted, so re-read before editing). Fix the issues below before finishing:\n\n{details}"
         )
-    } else if cwd.join("package.json").is_file() && bin_dir.is_dir() {
-        (
-            "pnpm verify:fast",
-            run_gate(Path::new("pnpm"), &["-s", "verify:fast"], &cwd),
+    } else {
+        let labels: Vec<&str> = failures.iter().map(|(l, _)| l.as_str()).collect();
+        let body: Vec<String> = failures
+            .iter()
+            .map(|(l, d)| format!("### {l}\n{d}"))
+            .collect();
+        format!(
+            "Verification gates failed ({}) (note: touched files may have been auto-formatted, so re-read before editing). Fix the issues below before finishing:\n\n{}",
+            labels.join(", "),
+            body.join("\n\n")
         )
-    } else if cwd.join("Cargo.toml").is_file() && !rust_files.is_empty() {
-        (
-            "cargo clippy & unit tests",
-            run_gate(Path::new("cargo"), &["fmt", "--all", "--", "--check"], &cwd)
+    };
+
+    Ok(Some(summary))
+}
+
+fn consume_dirty_files(marker: &Path, legacy_marker: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut seen = BTreeSet::new();
+
+    // Atomically move the append-only marker aside before reading so concurrent writes aren't lost.
+    if let Some(parent) = marker.parent()
+        && let Some(stem) = marker.file_name().and_then(|n| n.to_str())
+    {
+        let seq = CONSUME_SEQ.fetch_add(1, Ordering::Relaxed);
+        let consuming = parent.join(format!("{stem}.consuming-{}-{seq}", std::process::id()));
+        if fs::rename(marker, &consuming).is_ok() {
+            if let Ok(raw) = fs::read_to_string(&consuming) {
+                for line in raw.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    let parsed = serde_json::from_str::<String>(trimmed)
+                        .unwrap_or_else(|_| trimmed.to_owned());
+                    if seen.insert(parsed.clone()) {
+                        files.push(parsed);
+                    }
+                }
+            }
+            let _ = fs::remove_file(&consuming);
+        }
+    }
+
+    // Drain any legacy `.mold-dirty-<id>.json` left over from earlier versions.
+    if let Ok(raw) = fs::read_to_string(legacy_marker) {
+        let _ = fs::remove_file(legacy_marker);
+        if let Ok(state) = serde_json::from_str::<LegacyDirtyState>(&raw) {
+            for f in state.files {
+                if seen.insert(f.clone()) {
+                    files.push(f);
+                }
+            }
+        }
+    }
+
+    files
+}
+
+fn classify_touched_files(touched: &[String]) -> TouchedGroups<'_> {
+    let mut groups = TouchedGroups::default();
+    for file in touched {
+        let p = Path::new(file);
+        if has_ext(p, JS_EXTS) {
+            groups.js_files.push(file.as_str());
+            groups.oxfmt_files.push(file.as_str());
+        } else if has_ext(p, YAML_EXTS) {
+            groups.oxfmt_files.push(file.as_str());
+        }
+        if has_ext(p, RUST_EXTS) {
+            groups.rust_files.push(file.as_str());
+        }
+        if has_ext(p, TF_EXTS) {
+            groups.tf_files.push(file.as_str());
+        }
+    }
+    groups
+}
+
+fn plan_verification_gates(
+    cwd: &Path,
+    groups: &TouchedGroups<'_>,
+    tf_roots: &[PathBuf],
+    moon_bin: Option<PathBuf>,
+) -> Vec<VerificationGate> {
+    let mut gates = Vec::new();
+    let affected_tf = affected_terraform_roots(tf_roots, &groups.tf_files);
+
+    if let Some(bin) = moon_bin {
+        gates.push(VerificationGate::Moon { bin });
+        for tf_root in affected_tf {
+            if !tf_root.join("moon.yml").is_file() {
+                gates.push(VerificationGate::Terraform { root: tf_root });
+            }
+        }
+        return gates;
+    }
+
+    let bin_dir = cwd.join("node_modules").join(".bin");
+    if !groups.oxfmt_files.is_empty() && cwd.join("package.json").is_file() && bin_dir.is_dir() {
+        gates.push(VerificationGate::PnpmVerifyFast);
+    }
+
+    if !groups.rust_files.is_empty() && cwd.join("Cargo.toml").is_file() {
+        gates.push(VerificationGate::Rust);
+    }
+
+    for tf_root in affected_tf {
+        gates.push(VerificationGate::Terraform { root: tf_root });
+    }
+
+    gates
+}
+
+fn affected_terraform_roots(tf_roots: &[PathBuf], tf_files: &[&str]) -> Vec<PathBuf> {
+    if tf_files.is_empty() || tf_roots.is_empty() {
+        return Vec::new();
+    }
+
+    let mut matched = Vec::new();
+    for root in tf_roots {
+        let canonical_root = fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+        let hit = tf_files.iter().any(|f| {
+            let p = Path::new(f);
+            let canonical_p = fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+            p.starts_with(root) || canonical_p.starts_with(&canonical_root)
+        });
+        if hit {
+            matched.push(root.clone());
+        }
+    }
+
+    if matched.is_empty() {
+        tf_roots.to_vec()
+    } else {
+        matched
+    }
+}
+
+fn execute_gate(gate: &VerificationGate, cwd: &Path) -> Option<(String, String)> {
+    match gate {
+        VerificationGate::Moon { bin } => {
+            run_gate(bin, &["run", ":verify-fast", "--affected"], cwd)
+                .map(|d| ("moon run :verify-fast --affected".to_owned(), d))
+        }
+        VerificationGate::PnpmVerifyFast => {
+            run_gate(Path::new("pnpm"), &["-s", "verify:fast"], cwd)
+                .map(|d| ("pnpm verify:fast".to_owned(), d))
+        }
+        VerificationGate::Rust => {
+            run_gate(Path::new("cargo"), &["fmt", "--all", "--", "--check"], cwd)
                 .or_else(|| {
                     run_gate(
                         Path::new("cargo"),
@@ -258,33 +405,34 @@ fn handle_on_stop(raw: &str) -> Result<Option<String>> {
                             "-D",
                             "warnings",
                         ],
-                        &cwd,
+                        cwd,
                     )
                 })
-                .or_else(|| run_gate(Path::new("cargo"), &["test", "--lib", "--bins"], &cwd)),
-        )
-    } else if !tf_files.is_empty()
-        && let Some(tf_dir) = tf_roots.first()
-    {
-        (
-            "terraform fmt/validate/test",
-            run_gate(
+                .or_else(|| run_gate(Path::new("cargo"), &["test", "--lib", "--bins"], cwd))
+                .map(|d| ("cargo clippy & unit tests".to_owned(), d))
+        }
+        VerificationGate::Terraform { root } => {
+            let mut err = run_gate(
                 Path::new("terraform"),
                 &["fmt", "-check", "-recursive"],
-                tf_dir,
-            )
-            .or_else(|| run_gate(Path::new("terraform"), &["validate"], tf_dir))
-            .or_else(|| run_gate(Path::new("terraform"), &["test"], tf_dir)),
-        )
-    } else {
-        ("verify:fast", None)
-    };
-
-    Ok(failure.map(|details| {
-        format!(
-            "{gate_label} failed (note: touched files may have been auto-formatted, so re-read before editing). Fix the issues below before finishing:\n\n{details}"
-        )
-    }))
+                root,
+            );
+            if err.is_none() && root.join(".terraform").is_dir() {
+                err = run_gate(Path::new("terraform"), &["validate"], root)
+                    .or_else(|| run_gate(Path::new("terraform"), &["test"], root));
+            }
+            let rel = root
+                .strip_prefix(cwd)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| root.display().to_string());
+            let label = if rel.is_empty() || rel == "." {
+                "terraform fmt/validate/test".to_owned()
+            } else {
+                format!("terraform fmt/validate/test ({rel})")
+            };
+            err.map(|d| (label, d))
+        }
+    }
 }
 
 fn is_tracked_extension(path: &Path) -> bool {
@@ -300,8 +448,8 @@ fn has_ext(path: &Path, exts: &[&str]) -> bool {
         .is_some_and(|e| exts.iter().any(|allowed| allowed.eq_ignore_ascii_case(e)))
 }
 
-fn dirty_marker_path(conversation_id: Option<&str>, artifact_dir: Option<&str>) -> PathBuf {
-    let safe_id: String = conversation_id
+fn sanitize_conversation_id(conversation_id: Option<&str>) -> String {
+    conversation_id
         .unwrap_or("default")
         .chars()
         .map(|c| {
@@ -311,7 +459,22 @@ fn dirty_marker_path(conversation_id: Option<&str>, artifact_dir: Option<&str>) 
                 '_'
             }
         })
-        .collect();
+        .collect()
+}
+
+fn dirty_marker_path(conversation_id: Option<&str>, artifact_dir: Option<&str>) -> PathBuf {
+    let safe_id = sanitize_conversation_id(conversation_id);
+    let filename = format!(".mold-dirty-{safe_id}.jsonl");
+    if let Some(dir) = artifact_dir
+        && !dir.is_empty()
+    {
+        return PathBuf::from(dir).join("scratch").join(filename);
+    }
+    env::temp_dir().join(filename)
+}
+
+fn legacy_dirty_marker_path(conversation_id: Option<&str>, artifact_dir: Option<&str>) -> PathBuf {
+    let safe_id = sanitize_conversation_id(conversation_id);
     let filename = format!(".mold-dirty-{safe_id}.json");
     if let Some(dir) = artifact_dir
         && !dir.is_empty()
@@ -397,4 +560,207 @@ fn run_gate(cmd: &Path, args: &[&str], cwd: &Path) -> Option<String> {
     let lines: Vec<&str> = combined.trim().lines().collect();
     let start = lines.len().saturating_sub(30);
     Some(lines[start..].join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::thread;
+    use tempfile::TempDir;
+
+    #[test]
+    fn post_edit_filters_errors_and_untracked_extensions() {
+        let tmp = TempDir::new().expect("tempdir");
+        let artifact = tmp.path().join("artifacts");
+        let ts_file = tmp.path().join("app.ts");
+        let md_file = tmp.path().join("README.md");
+        fs::write(&ts_file, "export const x = 1;\n").expect("ts");
+        fs::write(&md_file, "# Hi\n").expect("md");
+
+        // Error payload -> ignored
+        handle_post_edit(
+            &serde_json::json!({
+                "conversationId": "c1",
+                "artifactDirectoryPath": artifact,
+                "error": "edit failed",
+                "toolCall": { "args": { "Path": ts_file } }
+            })
+            .to_string(),
+        )
+        .expect("error payload");
+
+        // Untracked extension -> ignored
+        handle_post_edit(
+            &serde_json::json!({
+                "conversationId": "c1",
+                "artifactDirectoryPath": artifact,
+                "toolCall": { "args": { "Path": md_file } }
+            })
+            .to_string(),
+        )
+        .expect("md payload");
+
+        let marker = dirty_marker_path(Some("c1"), artifact.to_str());
+        assert!(!marker.exists(), "marker should not be created");
+
+        // Tracked extension -> recorded
+        handle_post_edit(
+            &serde_json::json!({
+                "conversationId": "c1",
+                "artifactDirectoryPath": artifact,
+                "toolCall": { "args": { "Path": ts_file } }
+            })
+            .to_string(),
+        )
+        .expect("ts payload");
+
+        let legacy = legacy_dirty_marker_path(Some("c1"), artifact.to_str());
+        let files = consume_dirty_files(&marker, &legacy);
+        assert_eq!(files, vec![ts_file.display().to_string()]);
+        assert!(!marker.exists(), "marker should be consumed");
+    }
+
+    #[test]
+    fn post_edit_parallel_appends_never_drop_paths() {
+        let tmp = TempDir::new().expect("tempdir");
+        let artifact = Arc::new(tmp.path().join("artifacts"));
+        let mut expected = BTreeSet::new();
+        let mut handles = Vec::new();
+
+        for i in 0..16 {
+            let file_path = tmp.path().join(format!("file-{i}.rs"));
+            fs::write(&file_path, "fn main() {}\n").expect("write rs");
+            expected.insert(file_path.display().to_string());
+
+            let art = Arc::clone(&artifact);
+            handles.push(thread::spawn(move || {
+                let payload = serde_json::json!({
+                    "conversationId": "parallel-conv",
+                    "artifactDirectoryPath": art.as_path(),
+                    "toolCall": { "args": { "Path": file_path } }
+                })
+                .to_string();
+                handle_post_edit(&payload).expect("parallel post_edit");
+            }));
+        }
+
+        for h in handles {
+            h.join().expect("thread join");
+        }
+
+        let marker = dirty_marker_path(Some("parallel-conv"), artifact.to_str());
+        let legacy = legacy_dirty_marker_path(Some("parallel-conv"), artifact.to_str());
+        let consumed: BTreeSet<String> =
+            consume_dirty_files(&marker, &legacy).into_iter().collect();
+        assert_eq!(consumed, expected);
+    }
+
+    #[test]
+    fn on_stop_skips_non_terminal_or_continuation_turns() {
+        let tmp = TempDir::new().expect("tempdir");
+        let artifact = tmp.path().join("artifacts");
+        let ts_file = tmp.path().join("a.ts");
+        fs::write(&ts_file, "export const a = 1;\n").expect("ts");
+
+        handle_post_edit(
+            &serde_json::json!({
+                "conversationId": "c2",
+                "artifactDirectoryPath": artifact,
+                "toolCall": { "args": { "Path": ts_file } }
+            })
+            .to_string(),
+        )
+        .expect("post_edit");
+
+        let res = handle_on_stop(
+            &serde_json::json!({
+                "conversationId": "c2",
+                "artifactDirectoryPath": artifact,
+                "cwd": tmp.path(),
+                "terminationReason": "MAX_TURNS",
+                "continuationActive": false
+            })
+            .to_string(),
+        )
+        .expect("on_stop");
+        assert!(res.is_none());
+
+        let res = handle_on_stop(
+            &serde_json::json!({
+                "conversationId": "c2",
+                "artifactDirectoryPath": artifact,
+                "cwd": tmp.path(),
+                "terminationReason": "NO_TOOL_CALL",
+                "continuationActive": true
+            })
+            .to_string(),
+        )
+        .expect("on_stop continuation");
+        assert!(res.is_none());
+
+        // Marker must still be present because neither call consumed it
+        let marker = dirty_marker_path(Some("c2"), artifact.to_str());
+        assert!(marker.exists());
+    }
+
+    #[test]
+    fn plan_verification_gates_selects_independent_stack_gates() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+        fs::write(root.join("package.json"), "{}\n").expect("pkg");
+        fs::create_dir_all(root.join("node_modules/.bin")).expect("bin");
+        fs::write(root.join("Cargo.toml"), "[package]\nname=\"x\"\n").expect("cargo");
+
+        let tf_gcp = root.join("infra/gcp");
+        let tf_net = root.join("infra/net");
+        fs::create_dir_all(&tf_gcp).expect("tf gcp");
+        fs::create_dir_all(&tf_net).expect("tf net");
+        let tf_roots = vec![tf_gcp.clone(), tf_net.clone()];
+
+        // 1. Terraform-only edit inside a Next.js + TF repo must NOT trigger pnpm verify:fast
+        let tf_only_files = vec![tf_gcp.join("main.tf").display().to_string()];
+        let groups = classify_touched_files(&tf_only_files);
+        let gates = plan_verification_gates(root, &groups, &tf_roots, None);
+        assert_eq!(
+            gates,
+            vec![VerificationGate::Terraform {
+                root: tf_gcp.clone()
+            }]
+        );
+
+        // 2. Mixed Rust + Terraform edit triggers BOTH Rust and the affected Terraform root
+        let mixed_files = vec![
+            root.join("src/main.rs").display().to_string(),
+            tf_net.join("variables.tf").display().to_string(),
+        ];
+        let groups = classify_touched_files(&mixed_files);
+        let gates = plan_verification_gates(root, &groups, &tf_roots, None);
+        assert_eq!(
+            gates,
+            vec![
+                VerificationGate::Rust,
+                VerificationGate::Terraform {
+                    root: tf_net.clone()
+                },
+            ]
+        );
+
+        // 3. Moon workspace delegates to Moon + any Terraform root without moon.yml
+        fs::write(tf_gcp.join("moon.yml"), "language: other\n").expect("moon.yml");
+        let moon_tf_files = vec![
+            tf_gcp.join("main.tf").display().to_string(),
+            tf_net.join("main.tf").display().to_string(),
+        ];
+        let groups = classify_touched_files(&moon_tf_files);
+        let moon_bin = PathBuf::from("/usr/local/bin/moon");
+        let gates = plan_verification_gates(root, &groups, &tf_roots, Some(moon_bin.clone()));
+        assert_eq!(
+            gates,
+            vec![
+                VerificationGate::Moon { bin: moon_bin },
+                VerificationGate::Terraform { root: tf_net },
+            ]
+        );
+    }
 }

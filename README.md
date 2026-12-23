@@ -4,7 +4,7 @@
 
 Mold is an **Antigravity-only** polyglot plugin (v2.2) powered by a **100% native Rust CLI** (`bin/mold`, zero Node.js/npm required to run Mold itself) that deterministically scaffolds, promotes, upgrades, audits, and refreshes:
 - **Standalone Next.js (App Router + TypeScript)** repos (zero Rust, zero Moon, zero Terraform; `es-toolkit` & `foxact` always core; agent-decided `nuqs`, Drizzle, Better Auth, TanStack Query)
-- **Standalone Rust backend** repos (`axum`, `tokio`, `utoipa` + Scalar, `jiff`, `bon`, Edition `2024`, named module layout banning `mod.rs` — **100% Node-free including Antigravity hooks**, with agent-decided opt-in `sqlx` Postgres + `jiff-sqlx` + Testcontainers and `moka` cache)
+- **Standalone Rust backend** repos (`axum`, `tokio`, `utoipa` + Scalar, `jiff`, `bon`, Edition `2024`, named module layout via `clippy::mod_module_files` — **100% Node-free including Antigravity hooks**, with agent-decided opt-in `sqlx` Postgres + `jiff-sqlx` + Testcontainers and `moka` cache)
 - **Moon (`titon.dev/moon`) polyglot monorepos** combining Next.js, Rust, and optional GCP Terraform (**Turborepo dropped completely**)
 - **Opt-in GCP Terraform (`infra/gcp/`)** with Cloud Run v2, Artifact Registry, least-privilege IAM, conditional Secret Manager & Cloud SQL Postgres, offline `mock_provider` `.tftest.hcl` unit tests, and deterministic **setup + two-phase teardown** workflows
 

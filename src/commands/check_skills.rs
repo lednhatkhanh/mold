@@ -103,9 +103,19 @@ pub fn run(args: &CheckSkillsArgs) -> Result<()> {
 /// Scans Antigravity global (`~/.gemini/config/`) and optional workspace (`.agents/`) skills.
 #[must_use]
 pub fn scan_skills(project_path: Option<&Path>, include_self: bool) -> SkillScanReport {
+    scan_skills_in(home_dir().as_deref(), project_path, include_self)
+}
+
+/// Scans Antigravity global and optional workspace skills using an explicit `home` directory.
+#[must_use]
+pub(crate) fn scan_skills_in(
+    home: Option<&Path>,
+    project_path: Option<&Path>,
+    include_self: bool,
+) -> SkillScanReport {
     let mut sources: Vec<SkillSource> = Vec::new();
 
-    if let Some(home) = home_dir() {
+    if let Some(home) = home {
         let gemini_cfg = home.join(".gemini").join("config");
         sources.push(SkillSource {
             origin: "gemini-config-skills".to_owned(),
@@ -113,7 +123,7 @@ pub fn scan_skills(project_path: Option<&Path>, include_self: bool) -> SkillScan
         });
 
         // Antigravity global declared skills.json
-        for dir in read_declared_dirs(&gemini_cfg.join("skills.json"), &gemini_cfg, &home) {
+        for dir in read_declared_dirs(&gemini_cfg.join("skills.json"), &gemini_cfg, home) {
             sources.push(SkillSource {
                 origin: "gemini-config-skills-json".to_owned(),
                 dir,
@@ -125,7 +135,7 @@ pub fn scan_skills(project_path: Option<&Path>, include_self: bool) -> SkillScan
         collect_plugin_skill_sources(&plugins_dir, include_self, &mut sources);
 
         // Antigravity global declared plugins.json
-        for dir in read_declared_dirs(&gemini_cfg.join("plugins.json"), &gemini_cfg, &home) {
+        for dir in read_declared_dirs(&gemini_cfg.join("plugins.json"), &gemini_cfg, home) {
             collect_plugin_skill_sources(&dir, include_self, &mut sources);
         }
     }
@@ -166,7 +176,7 @@ pub fn scan_skills(project_path: Option<&Path>, include_self: bool) -> SkillScan
 
     if let Some(project) = project_path {
         let abs_project = fs::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
-        let project_dirs = list_workspace_skill_dirs(&abs_project);
+        let project_dirs = list_workspace_skill_dirs(&abs_project, home);
         let mut seen = BTreeSet::new();
 
         for dir in project_dirs {
@@ -174,14 +184,8 @@ pub fn scan_skills(project_path: Option<&Path>, include_self: bool) -> SkillScan
                 if !seen.insert(name.clone()) {
                     continue;
                 }
-                project_skills.push(ProjectSkillEntry {
-                    name,
-                    path: dir.join(&dir).display().to_string(),
-                });
-                // Fix path to actual skill dir
-                if let Some(last) = project_skills.last_mut() {
-                    last.path = dir.join(&last.name).display().to_string();
-                }
+                let path = dir.join(&name).display().to_string();
+                project_skills.push(ProjectSkillEntry { name, path });
             }
         }
         project_skills.sort_by(|a, b| a.name.cmp(&b.name));
@@ -238,15 +242,15 @@ fn collect_plugin_skill_sources(
     }
 }
 
-fn list_workspace_skill_dirs(project_root: &Path) -> Vec<PathBuf> {
+fn list_workspace_skill_dirs(project_root: &Path, home: Option<&Path>) -> Vec<PathBuf> {
     let agents_dir = project_root.join(".agents");
     let mut dirs = vec![agents_dir.join("skills")];
 
-    if let Some(home) = home_dir() {
+    if let Some(home) = home {
         dirs.extend(read_declared_dirs(
             &agents_dir.join("skills.json"),
             project_root,
-            &home,
+            home,
         ));
     }
 
@@ -377,4 +381,79 @@ fn format_markdown(report: &SkillScanReport) -> String {
     }
 
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn scans_global_plugins_declared_dirs_duplicates_and_project_overlaps() {
+        let tmp = TempDir::new().expect("tempdir");
+        let home = tmp.path().join("home");
+        let project = tmp.path().join("repo");
+        let gemini = home.join(".gemini/config");
+
+        // Global skills
+        fs::create_dir_all(gemini.join("skills/postgres")).expect("postgres");
+        fs::create_dir_all(gemini.join("skills/shared-dup")).expect("dup1");
+
+        // Extra declared skills.json using ~/ path
+        fs::create_dir_all(home.join("extra-skills/shared-dup")).expect("dup2");
+        fs::create_dir_all(home.join("extra-skills/custom-global")).expect("custom");
+        fs::write(
+            gemini.join("skills.json"),
+            r#"{"entries":[{"path":"~/extra-skills"}]}"#,
+        )
+        .expect("skills.json");
+
+        // Plugin skills: another plugin + mold itself
+        fs::create_dir_all(gemini.join("plugins/vercel/skills/ai-sdk")).expect("vercel");
+        fs::create_dir_all(gemini.join("plugins/mold/skills/mold-init")).expect("mold");
+
+        // Workspace project skills: one overlapping global, one project-only
+        fs::create_dir_all(project.join(".agents/skills/postgres")).expect("proj overlap");
+        fs::create_dir_all(project.join(".agents/skills/react-aria")).expect("proj unique");
+
+        // include_self = false excludes plugin:mold
+        let report = scan_skills_in(Some(&home), Some(&project), false);
+        let global_names: Vec<&str> = report
+            .global_skills
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect();
+        assert!(global_names.contains(&"postgres"));
+        assert!(global_names.contains(&"custom-global"));
+        assert!(global_names.contains(&"ai-sdk"));
+        assert!(!global_names.contains(&"mold-init"));
+
+        // Duplicate global skill detected
+        assert_eq!(report.global_duplicates.len(), 1);
+        assert_eq!(report.global_duplicates[0].name, "shared-dup");
+
+        // Project skill path is correctly rooted and overlap detected
+        assert_eq!(report.project_skills.len(), 2);
+        let react_aria = report
+            .project_skills
+            .iter()
+            .find(|s| s.name == "react-aria")
+            .expect("react-aria");
+        assert!(
+            react_aria.path.ends_with(".agents/skills/react-aria"),
+            "unexpected project skill path: {}",
+            react_aria.path
+        );
+        assert_eq!(report.project_overlaps_global.len(), 1);
+        assert_eq!(report.project_overlaps_global[0].name, "postgres");
+
+        // include_self = true includes plugin:mold
+        let with_self = scan_skills_in(Some(&home), None, true);
+        assert!(
+            with_self
+                .global_skills
+                .iter()
+                .any(|s| s.name == "mold-init")
+        );
+    }
 }

@@ -2,7 +2,7 @@
 name: mold-add-rust
 description: >-
   Scaffolds or adds a Mold v2.2 Rust backend service (Axum, Tokio, Utoipa + Scalar,
-  Jiff, Bon, Edition 2024, named module layout banning mod.rs; agent-decided opt-in
+  Jiff, Bon, Edition 2024, named module layout via clippy::mod_module_files; agent-decided opt-in
   SQLx Postgres + jiff-sqlx + Testcontainers and Moka cache) as either a 100%
   Node-free standalone Rust repo or a service inside a Moon monorepo. Use when
   creating a Rust backend or promoting Rust DB/cache capabilities in a Mold workspace.
@@ -18,7 +18,7 @@ Scaffold or evolve a production-grade **Rust backend service** following Mold v2
 - **Module Style:** Named module files (`src/routes.rs` + `src/routes/health.rs`) enforced via `[lints.clippy] mod_module_files = "deny"` — **zero `mod.rs` files**.
 - **Core Crates (Always Included — Boots with Zero `DATABASE_URL`):**
   - HTTP & async: `axum`, `tokio` (graceful `SIGTERM`/`SIGINT`), `tower-http` (`trace`, `cors`, `timeout`, `request-id`, `compression-gzip`, `catch-panic`).
-  - Date & Time: `jiff` (`serde`) — **never** `chrono` or `time` (banned in `deny.toml` and `mold audit`).
+  - Date & Time: `jiff` (`serde`) as the default date/time crate.
   - OpenAPI: `utoipa` (`axum_extras`, `uuid`) + `utoipa-axum` (`OpenApiRouter` + `routes!(...)`) + `utoipa-scalar` (`/docs` + `/api-docs/openapi.json`). Use `#[schema(value_type = String, format = DateTime)]` on `jiff::Timestamp` fields while on `jiff 1.x`.
   - Builders, Errors & Observability: `bon`, `thiserror` (RFC 9457 `AppError` → `IntoResponse`), `anyhow` (startup context), `tracing` + `tracing-subscriber` (`json` for Cloud Logging), `secrecy` (`SecretString`), `uuid` (`v7`).
 - **Agent-Decided Opt-In Capabilities:**

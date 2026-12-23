@@ -6,6 +6,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.2.1] — 2026-12-24
+
+### Changed
+- **Removed opinionated hard bans across `mold audit`, `deny.toml`, `AGENTS.md`, and skills:**
+  - Dropped `BANNED_DEPENDENCIES`, `BANNED_PREFIXES`, the `chrono` crate ban, the `Critical` `mod.rs` file ban, and the `as unknown as` regex ban from `mold audit` so chosen stack defaults are stated positively without breaking third-party integrations or brownfield repos.
+  - Cleared `[bans] deny = []` in root `deny.toml` and `skills/mold-add-rust/resources/templates/deny.toml` (retaining advisories, licenses, unknown-registry/git, wildcards, and `multiple-versions = "warn"`).
+  - Kept true security, runtime-compatibility, and architectural boundary checks (`import "server-only"`, cross-feature deep imports, `force-dynamic` under `cacheComponents: true`, `AGENTS.md` 24KB cap, `0.x`/prerelease exact-pinning, and Terraform `disable_on_destroy = false` / `.tfstate` / `.tfvars` leak checks).
+- **Modularized monolithic CLI command files into Rust 2024 named submodules (zero `mod.rs`):**
+  - Split `src/commands/audit.rs` into `audit/{harness,nextjs,rust,terraform}.rs`.
+  - Split `src/commands/scaffold.rs` into `scaffold/{templates,moon,nextjs,rust,terraform}.rs` with typed `TemplateWriter`, `WriteMode`, `FileMode`, and `RustScaffoldSpec`.
+  - Split `src/commands/check_upstream.rs` into `check_upstream/{types,fetchers,docs,diff}.rs`.
+
+### Fixed
+- **Parallel `PostToolUse` dirty-marker race in `mold hook post-edit`:** Switched from unlocked JSON read-modify-write to atomic POSIX `O_APPEND` `.jsonl` writes and atomic rename-before-read consumption in `on-stop` (draining legacy `.json` markers cleanly).
+- **Multi-stack verification gate skipping in `mold hook on-stop`:** Replaced the single `if / else if` gate chain with `plan_verification_gates` so touched JS/TS, Rust, and every affected Terraform root run independently (and Terraform-only edits in a Next.js repo no longer skip Terraform).
+- **`bin/mold` launcher rebuild freshness check:** Added `Cargo.lock` and `rust-toolchain.toml` alongside `Cargo.toml` and `src/` so lockfile or toolchain updates trigger an automatic release rebuild.
+- **`mold check-skills` path construction:** Removed redundant `dir.join(&dir)` + `last_mut()` overwrite in project skill discovery and added injectable `scan_skills_in` / `resolve_mold_root_from` helpers.
+
+### Added
+- **Expanded offline unit test suite (2 → 16 tests):** Added fast, zero-network unit tests covering `paths`, `hook` (including a 16-thread concurrent `post-edit` stress test and multi-stack gate planning), `check_skills`, `add` (Next.js idempotent promotion & Rust DB/cache/Terraform promotion), `audit`, `scaffold/templates`, and `check_upstream/{fetchers,docs,diff}` under Rust 2024 `unsafe_code = "forbid"`.
+
+---
+
 ## [2.2.0] — 2026-12-24
 
 ### Added
