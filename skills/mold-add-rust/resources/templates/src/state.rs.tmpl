@@ -1,0 +1,60 @@
+//! Shared application state holding the PostgreSQL pool and `moka` cache.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use moka::future::Cache;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::domain::item::Item;
+
+/// Default maximum entries stored in the in-memory item cache.
+const DEFAULT_CACHE_CAPACITY: u64 = 10_000;
+/// Default time-to-live for cached item lookups.
+const DEFAULT_CACHE_TTL: Duration = Duration::from_secs(60);
+
+/// Cheaply cloneable application state passed to Axum handlers.
+#[derive(Debug, Clone)]
+pub struct AppState {
+    inner: Arc<AppStateInner>,
+}
+
+#[derive(Debug)]
+struct AppStateInner {
+    db: PgPool,
+    item_cache: Cache<Uuid, Item>,
+}
+
+#[bon::bon]
+impl AppState {
+    /// Constructs [`AppState`] with a PostgreSQL pool and a `moka` async cache.
+    #[builder]
+    #[must_use]
+    pub fn new(
+        db: PgPool,
+        #[builder(default = DEFAULT_CACHE_CAPACITY)] cache_capacity: u64,
+        #[builder(default = DEFAULT_CACHE_TTL)] cache_ttl: Duration,
+    ) -> Self {
+        let item_cache = Cache::builder()
+            .max_capacity(cache_capacity)
+            .time_to_live(cache_ttl)
+            .build();
+
+        Self {
+            inner: Arc::new(AppStateInner { db, item_cache }),
+        }
+    }
+
+    /// Returns a reference to the PostgreSQL connection pool.
+    #[must_use]
+    pub fn db(&self) -> &PgPool {
+        &self.inner.db
+    }
+
+    /// Returns a reference to the `moka` async item cache.
+    #[must_use]
+    pub fn item_cache(&self) -> &Cache<Uuid, Item> {
+        &self.inner.item_cache
+    }
+}

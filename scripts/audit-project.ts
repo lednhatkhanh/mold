@@ -64,7 +64,10 @@ const IGNORE_DIRS = new Set([
   "dist",
   "coverage",
   ".turbo",
+  ".moon",
   ".agents",
+  "target",
+  ".terraform",
 ]);
 
 async function walkFiles(dir: string, out: string[] = []): Promise<string[]> {
@@ -116,7 +119,86 @@ export async function auditProject(projectPath: string): Promise<AuditReport> {
     });
   }
 
-  // 2. package.json checks (root + apps/web if monorepo)
+  // Detect active stacks so non-applicable rules never fire false positives.
+  const hasJs = existsSync(join(projectRoot, "package.json")) || existsSync(join(projectRoot, "apps", "web", "package.json"));
+  const hasMoon = existsSync(join(projectRoot, ".moon", "workspace.yml"));
+  const hasLegacyTurbo = existsSync(join(projectRoot, "turbo.json")) || existsSync(join(projectRoot, "turbo.jsonc"));
+  const rustRoot = existsSync(join(projectRoot, "services", "api", "Cargo.toml"))
+    ? join(projectRoot, "services", "api")
+    : existsSync(join(projectRoot, "Cargo.toml"))
+      ? projectRoot
+      : null;
+  const tfRoot = existsSync(join(projectRoot, "infra", "gcp", "terraform.tf"))
+    ? join(projectRoot, "infra", "gcp")
+    : existsSync(join(projectRoot, "terraform.tf"))
+      ? projectRoot
+      : null;
+
+  // 1b. Legacy Turborepo migration check (Turborepo dropped in Mold v2.0)
+  if (hasLegacyTurbo) {
+    findings.push({
+      severity: "recommended",
+      category: "monorepo",
+      message:
+        "Legacy turbo.json detected. Mold v2.0 standardizes monorepos on Moon (titon.dev/moon). Migrate with `moon init && moon extension add migrate-turborepo && moon ext migrate-turborepo -- --cleanup`.",
+      file: "turbo.json",
+    });
+  }
+
+  // 1c. Moon monorepo checks
+  if (hasMoon) {
+    if (!existsSync(join(projectRoot, ".moon", "toolchains.yml"))) {
+      findings.push({
+        severity: "recommended",
+        category: "monorepo",
+        message: "Moon workspace is missing .moon/toolchains.yml (plural — Moon v2+/v3 format).",
+      });
+    }
+    const workspaceYml = await readFile(join(projectRoot, ".moon", "workspace.yml"), "utf8");
+    if (/https?:\/\/(titon|moonrepo)\.dev\/schemas/.test(workspaceYml)) {
+      findings.push({
+        severity: "recommended",
+        category: "monorepo",
+        message: "Replace deprecated remote $schema URL with local `./cache/schemas/workspace.json`.",
+        file: ".moon/workspace.yml",
+      });
+    }
+    const dockerignorePath = join(projectRoot, ".dockerignore");
+    if (existsSync(dockerignorePath)) {
+      const dockerignore = await readFile(dockerignorePath, "utf8");
+      if (!/\.moon\/cache/.test(dockerignore)) {
+        findings.push({
+          severity: "recommended",
+          category: "monorepo",
+          message: "Add `.moon/cache` to root .dockerignore per Moon Docker guidelines.",
+          file: ".dockerignore",
+        });
+      }
+    }
+  }
+
+  // 1d. Universal Antigravity harness checks
+  const agentsMdPath = join(projectRoot, "AGENTS.md");
+  if (!existsSync(agentsMdPath)) {
+    findings.push({ severity: "recommended", category: "harness", message: "Missing AGENTS.md." });
+  } else {
+    const agentsBytes = Buffer.byteLength(await readFile(agentsMdPath, "utf8"), "utf8");
+    if (agentsBytes > 24 * 1024) {
+      findings.push({
+        severity: "critical",
+        category: "harness",
+        message: `AGENTS.md is ${agentsBytes} bytes (exceeds Antigravity's 24 KB per-file rule cap).`,
+        file: "AGENTS.md",
+      });
+    }
+  }
+
+  if (!existsSync(join(projectRoot, ".agents", "hooks.json"))) {
+    findings.push({ severity: "recommended", category: "harness", message: "Missing .agents/hooks.json." });
+  }
+
+  // 2. JS / Next.js checks (only when package.json is present)
+  if (hasJs) {
   const appRoot = existsSync(join(projectRoot, "apps", "web", "package.json"))
     ? join(projectRoot, "apps", "web")
     : projectRoot;
@@ -149,6 +231,14 @@ export async function auditProject(projectPath: string): Promise<AuditReport> {
         severity: "recommended",
         category: "toolchain",
         message: 'Root package.json should declare "packageManager": "pnpm@12.x".',
+        file: "package.json",
+      });
+    }
+    if (rootPkg.dependencies?.["turbo"] || rootPkg.devDependencies?.["turbo"]) {
+      findings.push({
+        severity: "recommended",
+        category: "monorepo",
+        message: 'Remove legacy "turbo" dependency; Mold v2.0 uses Moon (`@moonrepo/cli`).',
         file: "package.json",
       });
     }
@@ -307,25 +397,6 @@ export async function auditProject(projectPath: string): Promise<AuditReport> {
     findings.push({ severity: "recommended", category: "format", message: "Missing oxfmt.config.ts." });
   }
 
-  const agentsMdPath = join(projectRoot, "AGENTS.md");
-  if (!existsSync(agentsMdPath)) {
-    findings.push({ severity: "recommended", category: "harness", message: "Missing AGENTS.md." });
-  } else {
-    const agentsBytes = Buffer.byteLength(await readFile(agentsMdPath, "utf8"), "utf8");
-    if (agentsBytes > 24 * 1024) {
-      findings.push({
-        severity: "critical",
-        category: "harness",
-        message: `AGENTS.md is ${agentsBytes} bytes (exceeds Antigravity's 24 KB per-file rule cap).`,
-        file: "AGENTS.md",
-      });
-    }
-  }
-
-  if (!existsSync(join(projectRoot, ".agents", "hooks.json"))) {
-    findings.push({ severity: "recommended", category: "harness", message: "Missing .agents/hooks.json." });
-  }
-
   const playwrightConfigPath = join(appRoot, "playwright.config.ts");
   if (existsSync(playwrightConfigPath)) {
     const pwRaw = await readFile(playwrightConfigPath, "utf8");
@@ -438,6 +509,104 @@ export async function auditProject(projectPath: string): Promise<AuditReport> {
           file: rel,
         });
       }
+    }
+  }
+  }
+
+  // 7. Rust backend checks (only when Cargo.toml is present)
+  if (rustRoot) {
+    const rootCargoPath = join(projectRoot, "Cargo.toml");
+    const crateCargoPath = join(rustRoot, "Cargo.toml");
+    const rootCargo = existsSync(rootCargoPath) ? await readFile(rootCargoPath, "utf8") : "";
+    const crateCargo = await readFile(crateCargoPath, "utf8");
+    const combinedCargo = `${rootCargo}\n${crateCargo}`;
+
+    if (!/edition\s*=\s*"2024"/.test(crateCargo)) {
+      findings.push({
+        severity: "recommended",
+        category: "rust",
+        message: 'Rust crate should use the latest stable edition (`edition = "2024"`).',
+        file: relative(projectRoot, crateCargoPath),
+      });
+    }
+    if (!/mod_module_files\s*=\s*"deny"/.test(combinedCargo)) {
+      findings.push({
+        severity: "recommended",
+        category: "rust",
+        message: 'Configure `mod_module_files = "deny"` under `[lints.clippy]` (or `[workspace.lints.clippy]`) to enforce named module files.',
+        file: relative(projectRoot, rootCargoPath),
+      });
+    }
+    if (/^\s*chrono\s*=/m.test(crateCargo)) {
+      findings.push({
+        severity: "critical",
+        category: "rust",
+        message: "Disallowed crate `chrono` detected. Use `jiff` (and `jiff-sqlx`) instead.",
+        file: relative(projectRoot, crateCargoPath),
+      });
+    }
+    if (!existsSync(join(projectRoot, "rust-toolchain.toml"))) {
+      findings.push({ severity: "recommended", category: "rust", message: "Missing rust-toolchain.toml." });
+    }
+    if (!existsSync(join(projectRoot, "deny.toml"))) {
+      findings.push({ severity: "hygiene", category: "rust", message: "Missing deny.toml for cargo-deny supply-chain checks." });
+    }
+
+    const rustSrcDir = join(rustRoot, "src");
+    if (existsSync(rustSrcDir)) {
+      const rustFiles = await walkFiles(rustSrcDir);
+      for (const file of rustFiles) {
+        if (file.endsWith("/mod.rs") || file.endsWith("\\mod.rs")) {
+          findings.push({
+            severity: "critical",
+            category: "rust",
+            message: "Found `mod.rs` file. Mold enforces named module layout (`foo.rs` + `foo/bar.rs`).",
+            file: relative(projectRoot, file),
+          });
+        }
+      }
+    }
+  }
+
+  // 8. GCP Terraform checks (only when Terraform directory is present)
+  if (tfRoot) {
+    const mainTfPath = join(tfRoot, "main.tf");
+    if (existsSync(mainTfPath)) {
+      const mainTf = await readFile(mainTfPath, "utf8");
+      if (/google_project_service/.test(mainTf) && !/disable_on_destroy\s*=\s*false/.test(mainTf)) {
+        findings.push({
+          severity: "critical",
+          category: "terraform",
+          message: "`google_project_service` must set `disable_on_destroy = false` so teardown never disables project-wide APIs.",
+          file: relative(projectRoot, mainTfPath),
+        });
+      }
+    }
+    if (!existsSync(join(tfRoot, "scripts", "setup.sh")) || !existsSync(join(tfRoot, "scripts", "teardown.sh"))) {
+      findings.push({
+        severity: "recommended",
+        category: "terraform",
+        message: "Terraform GCP stack must include both `scripts/setup.sh` and `scripts/teardown.sh`.",
+        file: relative(projectRoot, tfRoot),
+      });
+    }
+    const tfTestsDir = join(tfRoot, "tests");
+    const tfTestFiles = existsSync(tfTestsDir) ? (await walkFiles(tfTestsDir)).filter((f) => f.endsWith(".tftest.hcl")) : [];
+    if (tfTestFiles.length === 0) {
+      findings.push({
+        severity: "recommended",
+        category: "terraform",
+        message: "Add plan-mode `tests/*_unit_test.tftest.hcl` unit tests (with mock_provider).",
+        file: relative(projectRoot, tfRoot),
+      });
+    }
+    if (existsSync(join(tfRoot, "terraform.tfstate")) || existsSync(join(tfRoot, "terraform.tfvars"))) {
+      findings.push({
+        severity: "critical",
+        category: "terraform",
+        message: "Never commit terraform.tfstate or terraform.tfvars (commit terraform.tfvars.example instead).",
+        file: relative(projectRoot, tfRoot),
+      });
     }
   }
 

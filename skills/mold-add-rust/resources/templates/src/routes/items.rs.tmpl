@@ -1,0 +1,117 @@
+//! Example CRUD handlers demonstrating `sqlx`, `jiff_sqlx`, `moka`, `bon`, and `utoipa`.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use jiff_sqlx::ToSqlx;
+use sqlx::FromRow;
+use uuid::Uuid;
+
+use crate::domain::item::{CreateItemRequest, Item};
+use crate::error::{AppError, ErrorResponse};
+use crate::state::AppState;
+
+#[derive(Debug, FromRow)]
+struct ItemRow {
+    id: Uuid,
+    title: String,
+    created_at: jiff_sqlx::Timestamp,
+}
+
+impl From<ItemRow> for Item {
+    fn from(row: ItemRow) -> Self {
+        Self::builder()
+            .id(row.id)
+            .title(row.title)
+            .created_at(row.created_at.to_jiff())
+            .build()
+    }
+}
+
+/// Creates a new item in PostgreSQL and warms the `moka` cache (`POST /v1/items`).
+#[utoipa::path(
+    post,
+    path = "/v1/items",
+    tag = "items",
+    request_body = CreateItemRequest,
+    responses(
+        (status = 201, description = "Item created", body = Item),
+        (status = 400, description = "Validation error", body = ErrorResponse)
+    )
+)]
+pub async fn create_item(
+    State(state): State<AppState>,
+    Json(payload): Json<CreateItemRequest>,
+) -> Result<(StatusCode, Json<Item>), AppError> {
+    let title = payload.title.trim();
+    if title.is_empty() || title.len() > 200 {
+        return Err(AppError::Validation(
+            "title must be between 1 and 200 characters".to_owned(),
+        ));
+    }
+
+    let item = Item::builder().title(title).build();
+
+    sqlx::query("INSERT INTO items (id, title, created_at) VALUES ($1, $2, $3)")
+        .bind(item.id)
+        .bind(&item.title)
+        .bind(item.created_at.to_sqlx())
+        .execute(state.db())
+        .await?;
+
+    state.item_cache().insert(item.id, item.clone()).await;
+
+    Ok((StatusCode::CREATED, Json(item)))
+}
+
+/// Lists up to 50 recent items (`GET /v1/items`).
+#[utoipa::path(
+    get,
+    path = "/v1/items",
+    tag = "items",
+    responses(
+        (status = 200, description = "Recent items", body = [Item])
+    )
+)]
+pub async fn list_items(State(state): State<AppState>) -> Result<Json<Vec<Item>>, AppError> {
+    let rows = sqlx::query_as::<_, ItemRow>(
+        "SELECT id, title, created_at FROM items ORDER BY created_at DESC LIMIT 50",
+    )
+    .fetch_all(state.db())
+    .await?;
+
+    let items = rows.into_iter().map(Item::from).collect();
+    Ok(Json(items))
+}
+
+/// Fetches a single item by ID, using `moka` read-through cache (`GET /v1/items/{id}`).
+#[utoipa::path(
+    get,
+    path = "/v1/items/{id}",
+    tag = "items",
+    params(
+        ("id" = Uuid, Path, description = "Item UUID")
+    ),
+    responses(
+        (status = 200, description = "Item found", body = Item),
+        (status = 404, description = "Item not found", body = ErrorResponse)
+    )
+)]
+pub async fn get_item(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Item>, AppError> {
+    if let Some(cached) = state.item_cache().get(&id).await {
+        return Ok(Json(cached));
+    }
+
+    let row = sqlx::query_as::<_, ItemRow>("SELECT id, title, created_at FROM items WHERE id = $1")
+        .bind(id)
+        .fetch_optional(state.db())
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("item {id} not found")))?;
+
+    let item = Item::from(row);
+    state.item_cache().insert(item.id, item.clone()).await;
+    Ok(Json(item))
+}

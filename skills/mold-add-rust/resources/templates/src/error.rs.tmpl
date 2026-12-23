@@ -1,0 +1,52 @@
+//! Typed application errors mapped to HTTP Problem Details responses.
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde::Serialize;
+use thiserror::Error;
+use utoipa::ToSchema;
+
+/// RFC 9457-style error response payload.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErrorResponse {
+    /// Machine-readable error code.
+    pub code: &'static str,
+    /// Human-readable error summary.
+    pub message: String,
+}
+
+/// Application error type for HTTP handlers and domain operations.
+#[derive(Debug, Error)]
+pub enum AppError {
+    /// Input validation failure (HTTP 400).
+    #[error("{0}")]
+    Validation(String),
+
+    /// Requested resource was not found (HTTP 404).
+    #[error("{0}")]
+    NotFound(String),
+
+    /// Database error (HTTP 500; internal details logged, never leaked).
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, code, message) = match self {
+            Self::Validation(msg) => (StatusCode::BAD_REQUEST, "VALIDATION_ERROR", msg),
+            Self::NotFound(msg) => (StatusCode::NOT_FOUND, "NOT_FOUND", msg),
+            Self::Database(err) => {
+                tracing::error!(error = %err, "database query failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "INTERNAL_ERROR",
+                    "internal server error".to_owned(),
+                )
+            }
+        };
+
+        (status, Json(ErrorResponse { code, message })).into_response()
+    }
+}

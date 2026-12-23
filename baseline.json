@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T17:27:56.927Z",
+  "generatedAt": "2026-12-23T16:01:58.384Z",
   "nodeLts": {
     "url": "https://nodejs.org/dist/index.json",
     "version": "v26.15.1",
@@ -7,12 +7,32 @@
     "codename": "Lithium",
     "date": "2026-12-17"
   },
+  "rustStable": {
+    "url": "https://static.rust-lang.org/dist/channel-rust-stable.toml",
+    "version": "1.100.1",
+    "edition": "2024",
+    "date": "2026-11-27"
+  },
+  "terraform": {
+    "version": "1.17.3",
+    "providers": {
+      "hashicorp/google": "8.12.0"
+    }
+  },
   "packages": {
     "pnpm": {
       "name": "pnpm",
       "pinnedUnstable": false,
       "versions": {
         "latest": "12.30.1"
+      }
+    },
+    "@moonrepo/cli": {
+      "name": "@moonrepo/cli",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "2.6.10",
+        "next": "3.0.0-alpha.2"
       }
     },
     "typescript": {
@@ -44,19 +64,11 @@
         "latest": "19.3.1"
       }
     },
-    "turbo": {
-      "name": "turbo",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "2.11.17"
-      },
-      "pnpmSkills": []
-    },
     "oxlint": {
       "name": "oxlint",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "1.98.0"
+        "latest": "1.99.0"
       },
       "pnpmSkills": []
     },
@@ -71,7 +83,7 @@
       "name": "oxfmt",
       "pinnedUnstable": true,
       "versions": {
-        "latest": "0.83.0"
+        "latest": "0.84.0"
       }
     },
     "@shadcn/lint": {
@@ -122,7 +134,7 @@
       "name": "jotai",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "3.1.0"
+        "latest": "3.1.1"
       }
     },
     "next-safe-action": {
@@ -228,7 +240,184 @@
       }
     }
   },
+  "crates": {
+    "axum": {
+      "name": "axum",
+      "version": "0.8.9"
+    },
+    "tokio": {
+      "name": "tokio",
+      "version": "1.55.0"
+    },
+    "tower": {
+      "name": "tower",
+      "version": "0.5.3"
+    },
+    "tower-http": {
+      "name": "tower-http",
+      "version": "0.7.1"
+    },
+    "sqlx": {
+      "name": "sqlx",
+      "version": "0.9.1"
+    },
+    "jiff": {
+      "name": "jiff",
+      "version": "1.1.1"
+    },
+    "jiff-sqlx": {
+      "name": "jiff-sqlx",
+      "version": "1.0.0"
+    },
+    "utoipa": {
+      "name": "utoipa",
+      "version": "6.0.0",
+      "watchedFeatures": [
+        "jiff_0_2"
+      ]
+    },
+    "utoipa-axum": {
+      "name": "utoipa-axum",
+      "version": "0.3.0"
+    },
+    "utoipa-scalar": {
+      "name": "utoipa-scalar",
+      "version": "0.4.0"
+    },
+    "moka": {
+      "name": "moka",
+      "version": "0.12.16"
+    },
+    "bon": {
+      "name": "bon",
+      "version": "3.11.0"
+    },
+    "thiserror": {
+      "name": "thiserror",
+      "version": "2.0.21"
+    },
+    "anyhow": {
+      "name": "anyhow",
+      "version": "1.0.105"
+    },
+    "tracing": {
+      "name": "tracing",
+      "version": "0.1.45"
+    },
+    "tracing-subscriber": {
+      "name": "tracing-subscriber",
+      "version": "0.3.24"
+    },
+    "serde": {
+      "name": "serde",
+      "version": "1.0.230"
+    },
+    "serde_json": {
+      "name": "serde_json",
+      "version": "1.0.157"
+    },
+    "uuid": {
+      "name": "uuid",
+      "version": "1.29.3"
+    },
+    "secrecy": {
+      "name": "secrecy",
+      "version": "0.10.3"
+    },
+    "testcontainers": {
+      "name": "testcontainers",
+      "version": "0.29.2"
+    },
+    "testcontainers-modules": {
+      "name": "testcontainers-modules",
+      "version": "0.16.0"
+    }
+  },
   "docs": {
+    "titon-llms": {
+      "id": "titon-llms",
+      "url": "https://titon.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "68dcbd9f67f9402b"
+    },
+    "moon-docs": {
+      "id": "moon-docs",
+      "url": "https://titon.dev/moon/docs.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "3a027328937d034f"
+    },
+    "moon-mcp": {
+      "id": "moon-mcp",
+      "url": "https://titon.dev/moon/docs/guides/mcp.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "28c64e3be0ec1e2d"
+    },
+    "moon-recipes": {
+      "id": "moon-recipes",
+      "url": "https://titon.dev/moon/docs/guides/recipes.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "9044083cfab0a281"
+    },
+    "moon-debug-task": {
+      "id": "moon-debug-task",
+      "url": "https://titon.dev/moon/docs/skills/debug-task.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "6c76a4488577d31f"
+    },
+    "moon-migrate-turborepo": {
+      "id": "moon-migrate-turborepo",
+      "url": "https://titon.dev/moon/docs/extensions/migrate-turborepo.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "0be5ebf0f0985dc0"
+    },
+    "moon-toolchain-go": {
+      "id": "moon-toolchain-go",
+      "url": "https://titon.dev/moon/docs/toolchains/go.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "7a3f2097e5b478f9"
+    },
+    "moon-toolchain-rust": {
+      "id": "moon-toolchain-rust",
+      "url": "https://titon.dev/moon/docs/toolchains/rust.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "b514c4bee5048b6d"
+    },
+    "moon-toolchain-js": {
+      "id": "moon-toolchain-js",
+      "url": "https://titon.dev/moon/docs/toolchains/javascript.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "323534b1d623c3cd"
+    },
+    "moon-toolchain-pnpm": {
+      "id": "moon-toolchain-pnpm",
+      "url": "https://titon.dev/moon/docs/toolchains/javascript/pnpm.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "ba320cd485ac8c78"
+    },
+    "bon-guide": {
+      "id": "bon-guide",
+      "url": "https://bon-rs.com/guide/overview",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "a0805871cd78a9f2"
+    },
+    "blessed-crates": {
+      "id": "blessed-crates",
+      "url": "https://blessed.rs/crates",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "0949b9e898f9a6bb"
+    },
     "pnpm-agent-skills": {
       "id": "pnpm-agent-skills",
       "url": "https://pnpm.io/agent-skills",
@@ -284,20 +473,6 @@
       "status": 200,
       "lastUpdated": "2026-11-14",
       "hash": "7703cca68872841e"
-    },
-    "turborepo-ai": {
-      "id": "turborepo-ai",
-      "url": "https://turborepo.dev/docs/guides/ai.md",
-      "status": 200,
-      "lastUpdated": "2026-12-18",
-      "hash": "44428b3d859d06bd"
-    },
-    "turborepo-llms": {
-      "id": "turborepo-llms",
-      "url": "https://turborepo.dev/llms.txt",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "5fd390738917cd03"
     },
     "oxc-llms": {
       "id": "oxc-llms",
@@ -525,11 +700,11 @@
     }
   },
   "skillRepos": {
-    "turborepo": {
-      "id": "turborepo",
-      "githubRepo": "vercel/turborepo",
-      "headSha": "68ec71d82fe5",
-      "committedAt": "2026-12-22T14:09:34Z"
+    "moon-debug-task": {
+      "id": "moon-debug-task",
+      "githubRepo": "moonrepo/moon",
+      "headSha": "b6bdeea578fe",
+      "committedAt": "2026-12-22T06:24:48Z"
     },
     "next-safe-action": {
       "id": "next-safe-action",
@@ -540,8 +715,8 @@
     "es-toolkit": {
       "id": "es-toolkit",
       "githubRepo": "toss/es-toolkit",
-      "headSha": "8858353fefff",
-      "committedAt": "2026-12-22T09:10:30Z"
+      "headSha": "94e87240ab44",
+      "committedAt": "2026-12-23T02:33:56Z"
     },
     "better-auth": {
       "id": "better-auth",

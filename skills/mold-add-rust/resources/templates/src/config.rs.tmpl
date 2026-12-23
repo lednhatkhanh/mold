@@ -1,0 +1,106 @@
+//! Application configuration parsed from environment variables.
+
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+use bon::Builder;
+use secrecy::SecretString;
+use thiserror::Error;
+
+/// Default port aligned with Cloud Run's `PORT` contract.
+const DEFAULT_PORT: u16 = 8080;
+/// Default PostgreSQL connection pool size.
+const DEFAULT_DB_MAX_CONNECTIONS: u32 = 10;
+
+/// Configuration loading errors.
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    /// A required environment variable was missing or empty.
+    #[error("missing required environment variable `{0}`")]
+    Missing(&'static str),
+
+    /// An environment variable could not be parsed into the target type.
+    #[error("invalid environment variable `{name}`: {reason}")]
+    Invalid {
+        /// Environment variable name.
+        name: &'static str,
+        /// Parse failure detail.
+        reason: String,
+    },
+}
+
+/// Runtime configuration for the service.
+#[derive(Debug, Clone, Builder)]
+pub struct AppConfig {
+    /// Interface to bind the HTTP listener to.
+    #[builder(default = IpAddr::V4(Ipv4Addr::UNSPECIFIED))]
+    pub host: IpAddr,
+
+    /// Port to bind the HTTP listener to.
+    #[builder(default = DEFAULT_PORT)]
+    pub port: u16,
+
+    /// PostgreSQL connection string (redacted in `Debug` output).
+    pub database_url: SecretString,
+
+    /// Maximum PostgreSQL pool connections.
+    #[builder(default = DEFAULT_DB_MAX_CONNECTIONS)]
+    pub db_max_connections: u32,
+}
+
+impl AppConfig {
+    /// Loads and validates configuration from process environment variables.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError`] when a required variable is missing or malformed.
+    pub fn from_env() -> Result<Self, ConfigError> {
+        let database_url = std::env::var("DATABASE_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .ok_or(ConfigError::Missing("DATABASE_URL"))?;
+
+        let port = match std::env::var("PORT") {
+            Ok(raw) => raw.parse::<u16>().map_err(|err| ConfigError::Invalid {
+                name: "PORT",
+                reason: err.to_string(),
+            })?,
+            Err(_) => DEFAULT_PORT,
+        };
+
+        let db_max_connections = match std::env::var("DB_MAX_CONNECTIONS") {
+            Ok(raw) => raw.parse::<u32>().map_err(|err| ConfigError::Invalid {
+                name: "DB_MAX_CONNECTIONS",
+                reason: err.to_string(),
+            })?,
+            Err(_) => DEFAULT_DB_MAX_CONNECTIONS,
+        };
+
+        Ok(Self::builder()
+            .port(port)
+            .database_url(SecretString::from(database_url))
+            .db_max_connections(db_max_connections)
+            .build())
+    }
+
+    /// Returns the resolved [`SocketAddr`] for the HTTP server.
+    #[must_use]
+    pub const fn socket_addr(&self) -> SocketAddr {
+        SocketAddr::new(self.host, self.port)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builder_applies_cloud_run_defaults() {
+        let cfg = AppConfig::builder()
+            .database_url(SecretString::from("postgres://localhost/app"))
+            .build();
+
+        assert_eq!(cfg.port, 8080);
+        assert_eq!(cfg.db_max_connections, 10);
+        assert_eq!(cfg.socket_addr(), SocketAddr::from(([0, 0, 0, 0], 8080)));
+    }
+}

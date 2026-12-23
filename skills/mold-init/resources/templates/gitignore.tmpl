@@ -2,11 +2,28 @@
 node_modules/
 .pnpm-store/
 
-# Next.js & Build
+# Moon Monorepo
+.moon/cache/
+.moon/docker/
+
+# Next.js & JS Build
 .next/
 out/
 dist/
-.turbo/
+
+# Rust & Cargo
+target/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json
 
 # Testing & Coverage
 coverage/

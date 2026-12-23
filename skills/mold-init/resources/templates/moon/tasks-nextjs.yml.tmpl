@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../cache/schemas/tasks.json
+$schema: '../cache/schemas/tasks.json'
+
+inheritedBy:
+  tags:
+    - 'nextjs'
+
+tasks:
+  dev:
+    command: 'next dev --turbopack'
+    preset: 'server'
+
+  build:
+    command: 'next build'
+    deps:
+      - '^:build'
+    outputs:
+      - '.next/**'
+      - '!.next/cache/**'
+
+  start:
+    command: 'next start'
+    preset: 'server'
+
+  e2e:
+    command: 'playwright test'
+    deps:
+      - '~:build'
+    options:
+      cache: false

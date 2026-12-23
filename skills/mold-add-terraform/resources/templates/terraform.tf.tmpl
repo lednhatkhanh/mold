@@ -1,0 +1,10 @@
+terraform {
+  required_version = ">= __TF_MINOR__"
+
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> __GOOGLE_MAJOR__.0"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+
+FROM rust:__RUST_VERSION__-slim-bookworm AS builder
+WORKDIR /app
+
+COPY Cargo.toml Cargo.lock* ./
+COPY migrations ./migrations
+COPY src ./src
+
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/app/target \
+    cargo build --release --locked 2>/dev/null || cargo build --release && \
+    cp /app/target/release/__CRATE_NAME__ /usr/local/bin/app
+
+FROM gcr.io/distroless/cc-debian12:nonroot
+WORKDIR /app
+COPY --from=builder /usr/local/bin/app /usr/local/bin/app
+
+ENV PORT=8080
+EXPOSE 8080
+
+ENTRYPOINT ["/usr/local/bin/app"]

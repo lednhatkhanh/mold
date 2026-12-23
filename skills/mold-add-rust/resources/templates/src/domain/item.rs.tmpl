@@ -1,0 +1,44 @@
+//! Example domain model demonstrating `jiff`, `bon`, `uuid`, and `utoipa`.
+
+use bon::Builder;
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// A persisted domain item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Builder, ToSchema)]
+pub struct Item {
+    /// Time-ordered UUID v7 identifier.
+    #[builder(default = Uuid::now_v7())]
+    pub id: Uuid,
+
+    /// Non-empty item title.
+    #[builder(into)]
+    pub title: String,
+
+    /// UTC creation timestamp serialized as RFC 3339 (`jiff::Timestamp`).
+    #[builder(default = Timestamp::now())]
+    #[schema(value_type = String, format = DateTime, example = "2026-12-23T15:00:00Z")]
+    pub created_at: Timestamp,
+}
+
+/// Request payload for creating a new [`Item`].
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct CreateItemRequest {
+    /// Non-empty item title (trimmed before persistence).
+    #[schema(min_length = 1, max_length = 200, example = "Ship Mold v2")]
+    pub title: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn item_builder_populates_uuid_and_jiff_timestamp() {
+        let item = Item::builder().title("hello").build();
+        assert_eq!(item.title, "hello");
+        assert_eq!(item.id.get_version_num(), 7);
+    }
+}
