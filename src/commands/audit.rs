@@ -442,4 +442,127 @@ mod tests {
             "force-dynamic under cacheComponents must still be flagged, got: {msgs:?}"
         );
     }
+
+    #[test]
+    fn detects_unscoped_es_toolkit_maintainer_skills_and_stale_skills_lock_entries() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        fs::write(root.join("AGENTS.md"), "# Rules\n").expect("agents");
+        fs::create_dir_all(root.join(".agents")).expect("agents dir");
+        fs::write(
+            root.join(".agents/hooks.json"),
+            r#"{"a":"mold hook post-edit","b":"mold hook on-stop"}"#,
+        )
+        .expect("hooks");
+
+        // Unscoped es-toolkit maintainer skill on disk
+        fs::create_dir_all(root.join(".agents/skills/pr-review")).expect("pr-review");
+        fs::write(
+            root.join(".agents/skills/pr-review/SKILL.md"),
+            "---\nname: pr-review\n---\nReview es-toolkit pull requests.\n",
+        )
+        .expect("pr-review md");
+
+        // Legitimate es-toolkit consumer skill on disk
+        fs::create_dir_all(root.join(".agents/skills/guide")).expect("guide");
+        fs::write(
+            root.join(".agents/skills/guide/SKILL.md"),
+            "---\nname: guide\n---\nes-toolkit usage guide.\n",
+        )
+        .expect("guide md");
+
+        // User's own custom `release` skill (unrelated to es-toolkit) -> must NOT false-positive
+        fs::create_dir_all(root.join(".agents/skills/release")).expect("custom release");
+        fs::write(
+            root.join(".agents/skills/release/SKILL.md"),
+            "---\nname: release\n---\nCut our internal app release.\n",
+        )
+        .expect("custom release md");
+
+        // skills-lock.json with stale `turborepo`, stale `issue-label` (already deleted from disk),
+        // orphaned `removed-skill`, plus valid `guide`
+        fs::write(
+            root.join("skills-lock.json"),
+            r#"{
+  "version": 2,
+  "skills": {
+    "guide": {
+      "source": "toss/es-toolkit",
+      "sourceType": "github",
+      "computedHash": "aaa"
+    },
+    "pr-review": {
+      "source": "toss/es-toolkit",
+      "sourceType": "github",
+      "computedHash": "bbb"
+    },
+    "issue-label": {
+      "source": "toss/es-toolkit",
+      "sourceType": "github",
+      "computedHash": "ccc"
+    },
+    "turborepo": {
+      "source": "vercel/turborepo",
+      "sourceType": "github",
+      "computedHash": "ddd"
+    },
+    "removed-skill": {
+      "source": "acme/skills",
+      "sourceType": "github",
+      "computedHash": "eee"
+    }
+  }
+}
+"#,
+        )
+        .expect("skills-lock.json");
+
+        let report = audit_project(root);
+        let msgs: Vec<&str> = report.findings.iter().map(|f| f.message.as_str()).collect();
+
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Unscoped `toss/es-toolkit` maintainer skill `pr-review`")),
+            "expected pr-review maintainer skill finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Stale `toss/es-toolkit` maintainer skill `issue-label`")),
+            "expected stale issue-label lock finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(
+                |m| m.contains("Stale Turborepo skill `turborepo` found in `skills-lock.json`")
+            ),
+            "expected stale turborepo lock finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Stale skill `removed-skill` in `skills-lock.json`")),
+            "expected orphaned skills-lock.json finding, got: {msgs:?}"
+        );
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|f| f.file.as_deref() == Some(".agents/skills/guide")),
+            "consumer es-toolkit skill `guide` must not be flagged, got: {:?}",
+            report.findings
+        );
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|f| f.file.as_deref() == Some(".agents/skills/release")),
+            "custom user `release` skill unrelated to es-toolkit must not false-positive, got: {:?}",
+            report.findings
+        );
+        assert_eq!(
+            report.findings.len(),
+            4,
+            "expected exactly 4 findings (pr-review, issue-label, turborepo, removed-skill), got: {:?}",
+            report.findings
+        );
+    }
 }

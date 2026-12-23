@@ -4,14 +4,20 @@
 //! (plus optional `pnpm-workspace.yaml` catalog bumps and legacy v1.x hook cleanup) without
 //! ever touching application source code or custom `AGENTS.md` prose.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use regex::Regex;
+use semver::Version;
 
 use crate::cli::{Stack, UpgradeArgs};
 use crate::commands::audit::discover_terraform_roots;
+use crate::commands::check_skills::{
+    is_es_toolkit_maintainer_skill_on_disk, is_es_toolkit_repo, prune_skills_lock_json,
+    read_skills_lock, scan_skills_in,
+};
 use crate::commands::check_upstream::PortableBaseline;
 use crate::commands::scaffold::{
     build_moon_toolchains_yml, build_prototools, detect_node_major, detect_pnpm_version,
@@ -172,9 +178,10 @@ pub fn upgrade_project(mold_root: &Path, args: &UpgradeArgs) -> Result<UpgradeRe
         &mut entries,
     )?;
 
-    // 2. Optional legacy v1.x Node hook cleanup
+    // 2. Optional legacy v1.x/v2.1 cleanup (Node hooks, unscoped maintainer skills, stale skills-lock.json)
     if args.cleanup_legacy {
         cleanup_legacy_hooks(&root, args.dry_run, &mut entries)?;
+        cleanup_legacy_skills(&root, args.dry_run, &mut entries)?;
     }
 
     // 3. Moon monorepo harness files (toolchains, .prototools, .moon/tasks/*)
@@ -334,6 +341,66 @@ fn cleanup_legacy_hooks(root: &Path, dry_run: bool, entries: &mut Vec<UpgradeEnt
     Ok(())
 }
 
+fn cleanup_legacy_skills(
+    root: &Path,
+    dry_run: bool,
+    entries: &mut Vec<UpgradeEntry>,
+) -> Result<()> {
+    let has_legacy_turbo = root.join("turbo.json").is_file() || root.join("turbo.jsonc").is_file();
+    let lock_entries = read_skills_lock(root);
+    let skills_scan = scan_skills_in(None, Some(root), false);
+
+    let mut removed_names = BTreeSet::new();
+    for proj_skill in &skills_scan.project_skills {
+        let skill_dir = Path::new(&proj_skill.path);
+        let remove_turbo = !has_legacy_turbo && proj_skill.name == "turborepo";
+        let remove_es_maintainer = is_es_toolkit_maintainer_skill_on_disk(
+            root,
+            &proj_skill.name,
+            skill_dir,
+            &lock_entries,
+        );
+        if remove_turbo || remove_es_maintainer {
+            let rel = skill_dir
+                .strip_prefix(root)
+                .unwrap_or(skill_dir)
+                .to_string_lossy()
+                .replace('\\', "/");
+            if !dry_run && skill_dir.exists() {
+                fs::remove_dir_all(skill_dir)?;
+            }
+            removed_names.insert(proj_skill.name.clone());
+            entries.push(UpgradeEntry {
+                path: rel,
+                action: UpgradeAction::Delete,
+            });
+        }
+    }
+
+    let lock_path = root.join("skills-lock.json");
+    if lock_path.is_file() {
+        let raw_lock = fs::read_to_string(&lock_path)?;
+        let remaining_installed: BTreeSet<&str> = skills_scan
+            .project_skills
+            .iter()
+            .map(|s| s.name.as_str())
+            .filter(|name| !removed_names.contains(*name))
+            .collect();
+        let in_es_toolkit_repo = is_es_toolkit_repo(root);
+
+        if let Some(updated_lock) = prune_skills_lock_json(&raw_lock, |entry| {
+            (!has_legacy_turbo && entry.is_turborepo_skill())
+                || (!in_es_toolkit_repo && entry.is_es_toolkit_maintainer_skill())
+                || removed_names.contains(&entry.name)
+                || !remaining_installed.contains(entry.name.as_str())
+        }) {
+            sync_file(root, "skills-lock.json", &updated_lock, dry_run, entries)?;
+        }
+    }
+
+    Ok(())
+}
+
 fn sync_pnpm_catalog(yaml: &str, baseline: &PortableBaseline, node_major: u32) -> String {
     let Ok(entry_re) =
         Regex::new(r#"^(\s*)(["']?)([@\w/.-]+)(["']?\s*:\s*)(["']?)([^"'\s#]+)(["']?)(.*)$"#)
@@ -382,29 +449,22 @@ fn sync_pnpm_catalog(yaml: &str, baseline: &PortableBaseline, node_major: u32) -
             )
         {
             let pkg_name = name.as_str();
+            let cur_spec = current_spec.as_str();
             let next_spec = if pkg_name == "@types/node" {
-                Some(format!("^{node_major}.0.0"))
+                upgrade_types_node_spec(cur_spec, node_major)
             } else if pkg_name == "@tailwindcss/postcss"
                 && baseline.packages.contains_key("tailwindcss")
             {
-                Some(pkg_version_spec(
-                    baseline,
-                    "tailwindcss",
-                    current_spec.as_str(),
-                    "latest",
-                ))
+                let target = pkg_version_spec(baseline, "tailwindcss", cur_spec, "latest");
+                (!should_preserve_existing_spec(cur_spec, &target)).then_some(target)
             } else if baseline.packages.contains_key(pkg_name) {
                 let prefer_tag = if pkg_name == "drizzle-orm" || pkg_name == "drizzle-kit" {
                     "rc"
                 } else {
                     "latest"
                 };
-                Some(pkg_version_spec(
-                    baseline,
-                    pkg_name,
-                    current_spec.as_str(),
-                    prefer_tag,
-                ))
+                let target = pkg_version_spec(baseline, pkg_name, cur_spec, prefer_tag);
+                (!should_preserve_existing_spec(cur_spec, &target)).then_some(target)
             } else {
                 None
             };
@@ -442,6 +502,61 @@ fn sync_pnpm_catalog(yaml: &str, baseline: &PortableBaseline, node_major: u32) -
         rendered.push('\n');
     }
     rendered
+}
+
+/// Computes an upgraded `@types/node` spec only when `current_spec` is below `^{node_major}.0.0`
+/// (or unparseable), avoiding noisy downgrades such as `^26.6.12` -> `^26.0.0`.
+fn upgrade_types_node_spec(current_spec: &str, node_major: u32) -> Option<String> {
+    let floor = Version::new(u64::from(node_major), 0, 0);
+    if let Some((prefix, ver)) = parse_spec_version(current_spec)
+        && matches!(prefix, "^" | "~" | ">=" | "")
+        && ver >= floor
+    {
+        return None;
+    }
+    Some(format!("^{node_major}.0.0"))
+}
+
+/// Returns `true` when `current_spec` already uses the same range policy as `target_spec` (caret
+/// range vs. exact pin) and specifies an equal or higher semver version.
+fn should_preserve_existing_spec(current_spec: &str, target_spec: &str) -> bool {
+    let (Some((cur_prefix, cur_ver)), Some((tgt_prefix, tgt_ver))) = (
+        parse_spec_version(current_spec),
+        parse_spec_version(target_spec),
+    ) else {
+        return false;
+    };
+    cur_prefix == tgt_prefix && cur_ver >= tgt_ver
+}
+
+fn parse_spec_version(spec: &str) -> Option<(&str, Version)> {
+    let trimmed = spec.trim();
+    let (prefix, rest) = if let Some(r) = trimmed.strip_prefix(">=") {
+        (">=", r)
+    } else if let Some(r) = trimmed.strip_prefix('^') {
+        ("^", r)
+    } else if let Some(r) = trimmed.strip_prefix('~') {
+        ("~", r)
+    } else if let Some(r) = trimmed.strip_prefix('=') {
+        ("", r)
+    } else {
+        ("", trimmed)
+    };
+
+    if let Ok(v) = Version::parse(rest) {
+        return Some((prefix, v));
+    }
+    // Support shorthand major (`^26`) or major.minor (`^26.6`) specs in catalogs.
+    let mut parts = rest.split('.');
+    let major: u64 = parts.next()?.parse().ok()?;
+    let minor: u64 = match parts.next() {
+        Some(m) => m.parse().ok()?,
+        None => 0,
+    };
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((prefix, Version::new(major, minor, 0)))
 }
 
 #[cfg(test)]
@@ -563,5 +678,119 @@ mod tests {
                 .iter()
                 .all(|e| e.action == UpgradeAction::Unchanged)
         );
+    }
+
+    #[test]
+    fn catalog_sync_preserves_higher_types_node_and_bumps_older_majors() {
+        let mold_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let baseline: PortableBaseline = serde_json::from_str(
+            &fs::read_to_string(mold_root.join("baseline.json")).expect("baseline.json"),
+        )
+        .expect("parse baseline");
+
+        // Repo intentionally pinned a higher @types/node minor (^26.6.12) and higher knip (^99.1.0)
+        let yaml_higher = concat!(
+            "catalog:\n",
+            "  \"@types/node\": \"^26.6.12\"\n",
+            "  knip: \"^99.1.0\"\n",
+            "  oxfmt: \"^0.80.0\"\n",
+        );
+        let synced_higher = sync_pnpm_catalog(yaml_higher, &baseline, 26);
+        assert!(
+            synced_higher.contains("\"@types/node\": \"^26.6.12\""),
+            "@types/node ^26.6.12 must not be downgraded to ^26.0.0, got:\n{synced_higher}"
+        );
+        assert!(
+            synced_higher.contains("knip: \"^99.1.0\""),
+            "higher semver catalog range must not be downgraded, got:\n{synced_higher}"
+        );
+        assert!(
+            !synced_higher.contains("oxfmt: \"^0.80.0\""),
+            "unpinned 0.x oxfmt range must still be normalized to exact baseline pin, got:\n{synced_higher}"
+        );
+
+        // Older Node major (^22.14.0) IS bumped to ^26.0.0
+        let yaml_older = "catalog:\n  \"@types/node\": \"^22.14.0\"\n";
+        let synced_older = sync_pnpm_catalog(yaml_older, &baseline, 26);
+        assert_eq!(synced_older, "catalog:\n  \"@types/node\": \"^26.0.0\"\n");
+    }
+
+    #[test]
+    fn cleanup_legacy_prunes_es_toolkit_maintainer_skills_and_stale_skills_lock() {
+        let mold_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        fs::create_dir_all(root.join(".agents/skills/pr-review")).expect("pr-review");
+        fs::write(
+            root.join(".agents/skills/pr-review/SKILL.md"),
+            "---\nname: pr-review\n---\nReview es-toolkit PRs.\n",
+        )
+        .expect("pr-review skill");
+
+        // User's own custom `release` skill unrelated to es-toolkit MUST be preserved
+        fs::create_dir_all(root.join(".agents/skills/release")).expect("custom release");
+        fs::write(
+            root.join(".agents/skills/release/SKILL.md"),
+            "---\nname: release\n---\nDeploy our internal SaaS app.\n",
+        )
+        .expect("custom release skill");
+
+        // Valid consumer skill from es-toolkit MUST be preserved
+        fs::create_dir_all(root.join(".agents/skills/guide")).expect("guide");
+        fs::write(
+            root.join(".agents/skills/guide/SKILL.md"),
+            "---\nname: guide\n---\nes-toolkit usage guide.\n",
+        )
+        .expect("guide skill");
+
+        fs::write(
+            root.join("skills-lock.json"),
+            r#"{
+  "skills": {
+    "guide": {
+      "computedHash": "abc",
+      "source": "toss/es-toolkit",
+      "sourceType": "github"
+    },
+    "pr-review": {
+      "computedHash": "def",
+      "source": "toss/es-toolkit",
+      "sourceType": "github"
+    },
+    "turborepo": {
+      "computedHash": "123",
+      "source": "vercel/turborepo",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
+"#,
+        )
+        .expect("skills-lock.json");
+
+        upgrade_project(
+            &mold_root,
+            &UpgradeArgs {
+                target: root.to_path_buf(),
+                dry_run: false,
+                catalog: false,
+                cleanup_legacy: true,
+            },
+        )
+        .expect("upgrade cleanup");
+
+        assert!(!root.join(".agents/skills/pr-review").exists());
+        assert!(
+            root.join(".agents/skills/release").is_dir(),
+            "custom user release skill must be preserved"
+        );
+        assert!(root.join(".agents/skills/guide").is_dir());
+
+        let updated_lock = fs::read_to_string(root.join("skills-lock.json")).expect("read lock");
+        assert!(updated_lock.contains("\"guide\""));
+        assert!(!updated_lock.contains("\"pr-review\""));
+        assert!(!updated_lock.contains("\"turborepo\""));
     }
 }

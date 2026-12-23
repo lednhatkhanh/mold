@@ -1,12 +1,16 @@
 //! Antigravity harness, skill hygiene, Moon, and legacy Turborepo audit checks.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
 
 use super::{AuditFinding, AuditSeverity, rel_str};
-use crate::commands::check_skills::scan_skills;
+use crate::commands::check_skills::{
+    LockedSkillEntry, ProjectSkillEntry, is_es_toolkit_maintainer_skill_on_disk,
+    is_es_toolkit_repo, read_skills_lock, scan_skills,
+};
 
 /// Antigravity's exact per-file rule cap (`24,000` bytes).
 const AGENTS_MD_MAX_BYTES: usize = 24_000;
@@ -90,30 +94,61 @@ pub(super) fn audit_harness(
         audit_stale_turbo_refs(project_root, findings);
     }
 
-    // 1b2. Legacy Turborepo skills & Moon debug-task skill check
+    // 1b2. Legacy Turborepo skills, unscoped es-toolkit maintainer skills & skills-lock.json hygiene
+    let lock_entries = read_skills_lock(project_root);
+    let mut flagged_project_skills = BTreeSet::new();
+
     for proj_skill in &skills.project_skills {
+        let skill_dir = Path::new(&proj_skill.path);
         if proj_skill.name == "turborepo" {
+            flagged_project_skills.insert(proj_skill.name.clone());
             findings.push(AuditFinding {
                 severity: AuditSeverity::Hygiene,
                 category: "skills".to_owned(),
-                message: "Legacy Turborepo skill detected. Remove `.agents/skills/turborepo` after migrating to Moon.".to_owned(),
-                file: Some(rel_str(project_root, Path::new(&proj_skill.path))),
+                message: "Legacy Turborepo skill detected. Remove `.agents/skills/turborepo` (or run `mold upgrade --cleanup-legacy`) after migrating to Moon.".to_owned(),
+                file: Some(rel_str(project_root, skill_dir)),
             });
         } else if proj_skill.name == "add" {
-            let skill_md = Path::new(&proj_skill.path).join("SKILL.md");
+            let skill_md = skill_dir.join("SKILL.md");
             if fs::read_to_string(&skill_md).is_ok_and(|c| {
                 let lower = c.to_ascii_lowercase();
                 lower.contains("turbo") || lower.contains("skills add")
             }) {
+                flagged_project_skills.insert(proj_skill.name.clone());
                 findings.push(AuditFinding {
                     severity: AuditSeverity::Hygiene,
                     category: "skills".to_owned(),
                     message: "Legacy v1.x `add` skill detected. Remove `.agents/skills/add` unless intentionally maintained.".to_owned(),
-                    file: Some(rel_str(project_root, Path::new(&proj_skill.path))),
+                    file: Some(rel_str(project_root, skill_dir)),
                 });
             }
+        } else if is_es_toolkit_maintainer_skill_on_disk(
+            project_root,
+            &proj_skill.name,
+            skill_dir,
+            &lock_entries,
+        ) {
+            flagged_project_skills.insert(proj_skill.name.clone());
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Hygiene,
+                category: "skills".to_owned(),
+                message: format!(
+                    "Unscoped `toss/es-toolkit` maintainer skill `{}` detected. Keep only consumer skills (`guide`, `migrate`, `recommend`) and remove maintainer skills via `mold upgrade --cleanup-legacy` (or `pnpm dlx skills remove {} -a antigravity -p -y`).",
+                    proj_skill.name, proj_skill.name
+                ),
+                file: Some(rel_str(project_root, skill_dir)),
+            });
         }
     }
+
+    audit_skills_lock(
+        project_root,
+        has_legacy_turbo,
+        &lock_entries,
+        &skills.project_skills,
+        &flagged_project_skills,
+        findings,
+    );
 
     if has_moon {
         let has_debug_task = skills.global_skills.iter().any(|s| s.name == "debug-task")
@@ -270,5 +305,59 @@ fn audit_moon(project_root: &Path, findings: &mut Vec<AuditFinding>) {
                 .to_owned(),
             file: Some(".dockerignore".to_owned()),
         });
+    }
+}
+
+fn audit_skills_lock(
+    project_root: &Path,
+    has_legacy_turbo: bool,
+    lock_entries: &[LockedSkillEntry],
+    project_skills: &[ProjectSkillEntry],
+    flagged_project_skills: &BTreeSet<String>,
+    findings: &mut Vec<AuditFinding>,
+) {
+    if lock_entries.is_empty() {
+        return;
+    }
+
+    let installed_names: BTreeSet<&str> = project_skills.iter().map(|s| s.name.as_str()).collect();
+    let in_es_toolkit_repo = is_es_toolkit_repo(project_root);
+
+    for entry in lock_entries {
+        if flagged_project_skills.contains(&entry.name) {
+            continue;
+        }
+
+        if !has_legacy_turbo && entry.is_turborepo_skill() {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Hygiene,
+                category: "skills".to_owned(),
+                message: format!(
+                    "Stale Turborepo skill `{}` found in `skills-lock.json`. Remove it (or run `mold upgrade --cleanup-legacy`) so `skills install` does not restore it.",
+                    entry.name
+                ),
+                file: Some("skills-lock.json".to_owned()),
+            });
+        } else if !in_es_toolkit_repo && entry.is_es_toolkit_maintainer_skill() {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Hygiene,
+                category: "skills".to_owned(),
+                message: format!(
+                    "Stale `toss/es-toolkit` maintainer skill `{}` found in `skills-lock.json`. Remove it (or run `mold upgrade --cleanup-legacy`) so `skills install` does not restore it.",
+                    entry.name
+                ),
+                file: Some("skills-lock.json".to_owned()),
+            });
+        } else if !installed_names.contains(entry.name.as_str()) {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Hygiene,
+                category: "skills".to_owned(),
+                message: format!(
+                    "Stale skill `{}` in `skills-lock.json` is not installed under `.agents/skills/`. Remove the orphaned lock entry (or run `mold upgrade --cleanup-legacy`).",
+                    entry.name
+                ),
+                file: Some("skills-lock.json".to_owned()),
+            });
+        }
     }
 }

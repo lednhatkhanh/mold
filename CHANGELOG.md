@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.2.2] — 2026-12-24
+
+### Fixed
+- **Space-safe `bin/mold` launcher freshness check:** Replaced unquoted `$([ -f ... ] && printf ...)` subshells in `bin/mold` with subshell-local `set -- "$@"` positional arguments so paths containing spaces never word-split while outer CLI `"$@"` arguments stay intact.
+- **No semver floor downgrades in `mold upgrade --catalog`:** Preserves `@types/node` specs that already satisfy `>={node_major}.0.0` (e.g. keeping `^26.6.12` instead of rewriting to `^26.0.0`, while still advancing older majors like `^22.x` → `^26.0.0`) and preserves any catalog entry whose semver range is already higher than `baseline.json` under the same pinning policy.
+- **Deleted-file turns in `mold hook on-stop`:** Stopped dropping deleted paths before gate planning so turns that only delete or rename tracked files still execute stack verification gates (`moon run :verify-fast --affected`, `pnpm verify:fast`, `cargo clippy` + tests, and `terraform` checks via ancestor-aware path canonicalization), while per-file `oxlint --fix` and `oxfmt` run only on existing files resolved against workspace `cwd`.
+- **Unscoped `toss/es-toolkit` maintainer skills & stale `skills-lock.json` detection/cleanup:**
+  - `mold audit` now flags the 6 internal `toss/es-toolkit` maintainer skills (`compat-review`, `issue-label`, `issue-review`, `pr-review`, `pr-triage`, `release` — verified via `skills-lock.json` source or `es-toolkit` `SKILL.md` markers so custom user skills never false-positive) as well as stale `turborepo`, maintainer, and orphaned entries in `skills-lock.json`.
+  - `mold upgrade --cleanup-legacy` now removes verified `es-toolkit` maintainer skill folders and legacy `.agents/skills/turborepo`, and prunes stale/orphaned entries from `skills-lock.json`.
+  - Synced `sources.json` and `SPEC.md` `toss/es-toolkit` install commands to `--skill guide --skill migrate --skill recommend`.
+- **`deny.toml` `rustls` / `webpki-roots` 1.x compatibility:** Added `"CDLA-Permissive-2.0"` and `[licenses.private] ignore = true` to root `deny.toml` and `skills/mold-add-rust/resources/templates/deny.toml` so `cargo deny check` passes out of the box with `reqwest`/`sqlx` (`rustls`) and `publish = false` binaries.
+
+---
+
 ## [2.2.1] — 2026-12-24
 
 ### Changed

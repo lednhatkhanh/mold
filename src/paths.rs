@@ -175,4 +175,94 @@ mod tests {
         );
         assert!(err.is_err(), "invalid explicit --mold-root must fail");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn bin_mold_launcher_handles_paths_and_args_with_spaces() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::process::Command;
+        use std::thread;
+        use std::time::Duration;
+
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path().join("dir with spaces").join("mold plugin");
+        fs::create_dir_all(root.join("bin")).expect("bin dir");
+        fs::create_dir_all(root.join("src")).expect("src dir");
+        fs::create_dir_all(root.join("target/release")).expect("release dir");
+
+        let launcher_src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bin/mold");
+        let launcher_dst = root.join("bin/mold");
+        fs::copy(&launcher_src, &launcher_dst).expect("copy bin/mold");
+        fs::set_permissions(&launcher_dst, fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        fs::write(root.join("Cargo.toml"), "[package]\nname = \"mold\"\n").expect("Cargo.toml");
+        fs::write(root.join("Cargo.lock"), "version = 4\n").expect("Cargo.lock");
+        fs::write(
+            root.join("rust-toolchain.toml"),
+            "[toolchain]\nchannel = \"stable\"\n",
+        )
+        .expect("rust-toolchain.toml");
+        fs::write(root.join("src/main.rs"), "fn main() {}\n").expect("main.rs");
+
+        // Ensure release stub is strictly newer than manifests & src/
+        thread::sleep(Duration::from_millis(1100));
+        let bin_stub = root.join("target/release/mold");
+        fs::write(
+            &bin_stub,
+            "#!/usr/bin/env sh\nprintf 'ROOT=%s|ARG1=%s|ARG2=%s\\n' \"$MOLD_ROOT\" \"$1\" \"$2\"\n",
+        )
+        .expect("bin stub");
+        fs::set_permissions(&bin_stub, fs::Permissions::from_mode(0o755)).expect("chmod stub");
+
+        let out = Command::new(&launcher_dst)
+            .args(["audit", "project with spaces"])
+            .output()
+            .expect("run bin/mold fast path");
+        assert!(out.status.success(), "fast path failed: {out:?}");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let canon_root = fs::canonicalize(&root).expect("canon root");
+        assert_eq!(
+            stdout.trim(),
+            format!(
+                "ROOT={}|ARG1=audit|ARG2=project with spaces",
+                canon_root.display()
+            )
+        );
+
+        // Touch Cargo.lock so it is newer than target/release/mold -> must invoke `cargo build`
+        thread::sleep(Duration::from_millis(1100));
+        fs::write(root.join("Cargo.lock"), "version = 4\n# touched\n").expect("touch Cargo.lock");
+
+        let fake_bin = tmp.path().join("fake bin");
+        fs::create_dir_all(&fake_bin).expect("fake bin");
+        let cargo_marker = tmp.path().join("cargo-invoked.txt");
+        let fake_cargo = fake_bin.join("cargo");
+        fs::write(
+            &fake_cargo,
+            format!(
+                "#!/usr/bin/env sh\nprintf '%s' \"$*\" > \"{}\"\n",
+                cargo_marker.display()
+            ),
+        )
+        .expect("fake cargo");
+        fs::set_permissions(&fake_cargo, fs::Permissions::from_mode(0o755))
+            .expect("chmod fake cargo");
+
+        let path_env = format!(
+            "{}:{}",
+            fake_bin.display(),
+            env::var("PATH").unwrap_or_default()
+        );
+        let out = Command::new(&launcher_dst)
+            .arg("check-skills")
+            .env("PATH", path_env)
+            .output()
+            .expect("run bin/mold stale path");
+        assert!(out.status.success(), "stale path failed: {out:?}");
+        let cargo_args = fs::read_to_string(&cargo_marker).expect("cargo marker written");
+        assert!(
+            cargo_args.contains(&canon_root.join("Cargo.toml").display().to_string()),
+            "expected cargo build with space-safe manifest path, got: {cargo_args}"
+        );
+    }
 }

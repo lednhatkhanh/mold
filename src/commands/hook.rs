@@ -176,57 +176,59 @@ fn handle_on_stop(raw: &str) -> Result<Option<String>> {
     );
 
     let recorded = consume_dirty_files(&marker, &legacy_marker);
-    let touched: Vec<String> = recorded
-        .into_iter()
-        .filter(|f| Path::new(f).exists())
-        .collect();
-    if touched.is_empty() {
+    if recorded.is_empty() {
         return Ok(None);
     }
 
     let cwd = resolve_workspace_root(&payload);
-    let groups = classify_touched_files(&touched);
+    let existing: Vec<String> = recorded
+        .iter()
+        .filter(|f| resolve_recorded_path(&cwd, f).is_file())
+        .cloned()
+        .collect();
+    let fmt_groups = classify_touched_files(&existing);
+    let gate_groups = classify_touched_files(&recorded);
 
-    // 1. Batch safe autofix & formatting once at turn end.
+    // 1. Batch safe autofix & formatting once at turn end (only on files that still exist).
     let bin_dir = cwd.join("node_modules").join(".bin");
     if bin_dir.is_dir() {
-        if !groups.js_files.is_empty() {
+        if !fmt_groups.js_files.is_empty() {
             let oxlint = bin_dir.join("oxlint");
             if oxlint.is_file() {
                 let mut args = vec!["--fix", "--no-error-on-unmatched-pattern"];
-                args.extend(groups.js_files.iter().copied());
+                args.extend(fmt_groups.js_files.iter().copied());
                 let _ = run_silent(&oxlint, &args, &cwd);
             }
         }
-        if !groups.oxfmt_files.is_empty() {
+        if !fmt_groups.oxfmt_files.is_empty() {
             let oxfmt = bin_dir.join("oxfmt");
             if oxfmt.is_file() {
                 let mut args = vec!["--no-error-on-unmatched-pattern"];
-                args.extend(groups.oxfmt_files.iter().copied());
+                args.extend(fmt_groups.oxfmt_files.iter().copied());
                 let _ = run_silent(&oxfmt, &args, &cwd);
             }
         }
     }
 
-    if !groups.rust_files.is_empty() && cwd.join("Cargo.toml").is_file() {
+    if !fmt_groups.rust_files.is_empty() && cwd.join("Cargo.toml").is_file() {
         let _ = run_silent(Path::new("cargo"), &["fmt", "--all"], &cwd);
     }
 
     let tf_roots = discover_terraform_roots(&cwd);
-    if !groups.tf_files.is_empty() {
-        for tf_dir in &tf_roots {
-            let _ = run_silent(Path::new("terraform"), &["fmt", "-recursive"], tf_dir);
+    if !fmt_groups.tf_files.is_empty() {
+        for tf_dir in affected_terraform_roots(&cwd, &tf_roots, &fmt_groups.tf_files) {
+            let _ = run_silent(Path::new("terraform"), &["fmt", "-recursive"], &tf_dir);
         }
     }
 
-    // 2. Run every applicable fast verification gate independently.
+    // 2. Run every applicable fast verification gate independently (including deleted-file turns).
     let moon_bin = if cwd.join(".moon").join("workspace.yml").is_file() {
         resolve_moon_bin(&cwd)
     } else {
         None
     };
 
-    let gates = plan_verification_gates(&cwd, &groups, &tf_roots, moon_bin);
+    let gates = plan_verification_gates(&cwd, &gate_groups, &tf_roots, moon_bin);
     let mut failures = Vec::new();
     for gate in gates {
         if let Some((label, details)) = execute_gate(&gate, &cwd) {
@@ -329,7 +331,7 @@ fn plan_verification_gates(
     moon_bin: Option<PathBuf>,
 ) -> Vec<VerificationGate> {
     let mut gates = Vec::new();
-    let affected_tf = affected_terraform_roots(tf_roots, &groups.tf_files);
+    let affected_tf = affected_terraform_roots(cwd, tf_roots, &groups.tf_files);
 
     if let Some(bin) = moon_bin {
         gates.push(VerificationGate::Moon { bin });
@@ -357,17 +359,17 @@ fn plan_verification_gates(
     gates
 }
 
-fn affected_terraform_roots(tf_roots: &[PathBuf], tf_files: &[&str]) -> Vec<PathBuf> {
+fn affected_terraform_roots(cwd: &Path, tf_roots: &[PathBuf], tf_files: &[&str]) -> Vec<PathBuf> {
     if tf_files.is_empty() || tf_roots.is_empty() {
         return Vec::new();
     }
 
     let mut matched = Vec::new();
     for root in tf_roots {
-        let canonical_root = fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+        let canonical_root = canonicalize_best_effort(root);
         let hit = tf_files.iter().any(|f| {
-            let p = Path::new(f);
-            let canonical_p = fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+            let p = resolve_recorded_path(cwd, f);
+            let canonical_p = canonicalize_best_effort(&p);
             p.starts_with(root) || canonical_p.starts_with(&canonical_root)
         });
         if hit {
@@ -380,6 +382,31 @@ fn affected_terraform_roots(tf_roots: &[PathBuf], tf_files: &[&str]) -> Vec<Path
     } else {
         matched
     }
+}
+
+fn resolve_recorded_path(cwd: &Path, raw: &str) -> PathBuf {
+    let p = Path::new(raw);
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        cwd.join(p)
+    }
+}
+
+/// Canonicalizes `path` even when its leaf file or directory has been deleted by canonicalizing
+/// the nearest existing ancestor and re-appending the remaining relative suffix.
+fn canonicalize_best_effort(path: &Path) -> PathBuf {
+    if let Ok(canon) = fs::canonicalize(path) {
+        return canon;
+    }
+    for ancestor in path.ancestors().skip(1) {
+        if let Ok(canon_anc) = fs::canonicalize(ancestor)
+            && let Ok(rel) = path.strip_prefix(ancestor)
+        {
+            return canon_anc.join(rel);
+        }
+    }
+    path.to_path_buf()
 }
 
 fn execute_gate(gate: &VerificationGate, cwd: &Path) -> Option<(String, String)> {
@@ -761,6 +788,63 @@ mod tests {
                 VerificationGate::Moon { bin: moon_bin },
                 VerificationGate::Terraform { root: tf_net },
             ]
+        );
+    }
+
+    #[test]
+    fn on_stop_runs_verification_gates_when_recorded_files_were_deleted() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+        let artifact = root.join("artifacts");
+
+        // Create a tiny broken Rust crate (missing deleted submodule `src/helper.rs`)
+        fs::create_dir_all(root.join("src")).expect("src dir");
+        fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"deleted-turn-test\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .expect("Cargo.toml");
+        fs::write(root.join("src/lib.rs"), "pub mod helper;\n").expect("lib.rs");
+        let helper_rs = root.join("src/helper.rs");
+        fs::write(&helper_rs, "pub fn ok() {}\n").expect("helper.rs");
+
+        // Record `src/helper.rs`, then delete it before `on-stop` executes
+        handle_post_edit(
+            &serde_json::json!({
+                "conversationId": "deleted-turn",
+                "artifactDirectoryPath": artifact,
+                "toolCall": { "args": { "Path": helper_rs } }
+            })
+            .to_string(),
+        )
+        .expect("post_edit");
+        fs::remove_file(&helper_rs).expect("delete helper.rs");
+        assert!(!helper_rs.exists());
+
+        // Also check deleted `.tf` path resolution against canonicalized Terraform root
+        let tf_gcp = root.join("infra/gcp");
+        fs::create_dir_all(&tf_gcp).expect("tf_gcp");
+        let deleted_tf = tf_gcp.join("removed.tf").display().to_string();
+        let affected =
+            affected_terraform_roots(root, std::slice::from_ref(&tf_gcp), &[deleted_tf.as_str()]);
+        assert_eq!(affected, vec![tf_gcp]);
+
+        // `on-stop` must NOT return early — it must run the Rust gate and catch the broken `mod helper;`
+        let res = handle_on_stop(
+            &serde_json::json!({
+                "conversationId": "deleted-turn",
+                "artifactDirectoryPath": artifact,
+                "cwd": root,
+                "terminationReason": "NO_TOOL_CALL",
+                "continuationActive": false
+            })
+            .to_string(),
+        )
+        .expect("on_stop");
+        let reason = res.expect("deleted-file turn must run verification gate and report failure");
+        assert!(
+            reason.contains("cargo clippy & unit tests failed"),
+            "unexpected failure summary: {reason}"
         );
     }
 }
