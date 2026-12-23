@@ -1,19 +1,21 @@
-# Agent Harness Reference (Antigravity-First)
+# Agent Harness Reference (Antigravity-Only)
 
 ## Project Files
 
-- `AGENTS.md`: Concise project rules, architecture summary, state hierarchy, banned imports, commands, and Ask vs. Decide boundary. Keep well under Antigravity's 24 KB per-file rule cap.
-- **No `CLAUDE.md` shim** in v1 (deferred).
-- `.agents/hooks.json`: Antigravity lifecycle hooks using camelCase protojson payloads:
-  - `PostToolUse` (`edit_file|write_file`) → `node ./hooks/post-edit.ts` (<5ms: records edited file paths into a per-conversation dirty marker under `artifactDirectoryPath/scratch/` without mutating files mid-turn, preventing stale `edit_file` targets).
-  - `Stop` → `node ./hooks/on-stop.ts` (guarded by `continuationActive`, `terminationReason === "NO_TOOL_CALL"`, and the dirty marker so pure Q&A/planning turns stay instant; batches `oxlint --fix` + `oxfmt` on touched files and runs `pnpm -s verify:fast`).
+- `AGENTS.md`: Concise project rules, architecture summary, state hierarchy, banned imports, commands, progressive `mold add` escalation table, and Ask vs. Decide boundary. Keep well under Antigravity's **`24,000`-byte** per-file rule cap.
+- **Antigravity-only:** Never generate `CLAUDE.md`, `.claude/`, `.cursor/`, `.cursorrules`, `.codex/`, `.windsurfrules`, or `.github/copilot-instructions.md`. Always pass `-a antigravity` to `skills add`.
+- `.agents/hooks.json`: Native Antigravity lifecycle hooks using camelCase protojson payloads, backed by Mold's compiled Rust binary (`bin/mold hook`, <2ms startup, **zero Node.js dependency**):
+  - `PostToolUse` (`edit_file|write_file`) → `mold hook post-edit` (records edited file paths into a per-conversation dirty marker under `artifactDirectoryPath/scratch/` without mutating files mid-turn).
+  - `Stop` → `mold hook on-stop` (guarded by `continuationActive`, `terminationReason === "NO_TOOL_CALL"`, and the dirty marker so pure Q&A/planning turns stay instant; batches formatting on touched files and runs the stack-appropriate fast verification gate).
 
 ## Global vs. Project Skills
 
-Always reuse globally installed skills instead of duplicating them into `.agents/skills/`:
+Always reuse globally installed Antigravity skills (`~/.gemini/config/skills/` and `~/.gemini/config/plugins/*/skills/`) instead of duplicating them into `.agents/skills/`:
 - Global Next.js: `next-dev-loop`, `next-bundle-optimizer`, `next-performance`, plus `next-devtools` MCP.
-- Global browser testing: `playwright-cli` (`~/.agents/skills/playwright-cli`).
+- Global browser testing: `playwright-cli`.
 - Global TS/Node/DB/UI: `typescript-magician`, `node`, `postgres`, `vercel-composition-patterns`, `web-design-guidelines`, `react-best-practices`, `a11y-debugging`, `modern-web-guidance`, `context7` MCP.
+- Global Rust & Docker: `rust-best-practices`, `rust-review`, `docker-build-strategies`.
+- Global Terraform & GCP: `terraform-style-guide`, `terraform-test`, `refactor-module`, `gcloud`.
 
 ## Runtime Debugging vs. E2E Testing
 
@@ -26,10 +28,10 @@ Agents must **never** weaken `expect(...)` assertions, delete tests, or add `tes
 
 ## Two-Tier Verification Loop
 
-- **Fast loop (`pnpm verify:fast`):** `format:check` + `typecheck` + `lint` + `test:changed` while iterating.
-- **Completion gate (`pnpm verify`):** `format:check` + `typecheck` + `lint` + `knip` + `test` + `next build` + `e2e` before marking a task done.
+- **Fast loop (`pnpm verify:fast` / `moon run :verify-fast --affected` / `cargo clippy` + unit tests):** Run while iterating.
+- **Completion gate (`pnpm verify` / full build + test + E2E):** Run before marking a task done.
 
 ## Ask vs. Decide Boundary
 
 - **Decide autonomously:** Editing files within requested task scope, adding focused tests, running `verify:fast` / `verify`, refactoring local helpers inside a feature.
-- **Ask first:** Adding new dependencies, opting into Drizzle/Better Auth/Jotai/TanStack Query, destructive DB migrations, breaking public route/API changes, changing `expect(...)` assertions, or modifying global Antigravity config.
+- **Ask first:** Adding new dependencies (`mold add ...`), destructive DB migrations, breaking public route/API changes, `terraform apply` / `teardown.sh`, changing `expect(...)` assertions, or modifying global Antigravity config.

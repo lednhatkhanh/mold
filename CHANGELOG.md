@@ -6,6 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.1.0] — 2026-12-23
+
+### Changed — 100% Native Rust Toolchain & Antigravity-Only Optimization
+- **Migrated Mold itself to a single Edition 2024 Rust CLI (`bin/mold` + `src/**`):**
+  - Removed `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `node_modules/`, `scripts/*.ts`, and copied `.agents/hooks/*.ts` templates completely.
+  - Added self-bootstrapping POSIX launcher `bin/mold` (auto-compiles `target/release/mold` silently on first use or after source edits, then executes in ~1ms — zero manual `cargo build` or `cargo install`).
+  - Replaced Node-based `.agents/hooks/{post-edit,on-stop}.ts` with native `bin/mold hook {post-edit,on-stop}` (<2ms, **100% Node-free** in standalone Rust and Terraform repos, failing open cleanly with `{}` if Mold is absent).
+- **100% Antigravity-Only Optimization:**
+  - Trimmed `plugin.json` `suggestedPrompts` from 5 → **3** (matching Antigravity's hard UI cap).
+  - Passed explicit `-a antigravity` to every `skills add` command so external agent folders (`.claude/`, `.cursor/`, `.codex/`) are never created.
+  - Updated `mold check-skills` to scan Antigravity's `~/.gemini/config/{skills,plugins}` + `{skills,plugins}.json` and workspace `.agents/{skills,plugins}`.
+  - Tightened `mold audit` `AGENTS.md` check to Antigravity's exact **`24,000`-byte** rule cap and added `hygiene` checks for stray non-Antigravity agent files.
+  - Removed deferred `CLAUDE.md` shim todos across docs.
+- **Zero-Command Agent Inference & Leaner Modular Defaults:**
+  - Added `mold add <nuqs|drizzle|auth|query|rust-db|rust-cache|terraform>` for incremental mid-project capability promotion.
+  - Updated `mold-init/SKILL.md` so Antigravity infers topology, stacks, and opt-ins automatically from natural language (or confirms via 1-click `ask_question` when vague).
+  - Kept `es-toolkit` and `foxact` permanently required in Next.js; made `nuqs` recommended & agent-decided (default ON for interactive apps, OFF for static sites); fixed `--no-ui-starters` (`--minimal`) so `knip` passes cleanly.
+  - Made Rust Postgres (`--rust-db`: `sqlx`, `jiff-sqlx`, `migrations/`, `testcontainers-modules`) and `--rust-cache` (`moka`) opt-in & agent-decided so base Rust services boot immediately with zero `DATABASE_URL`.
+  - Gated GCP Terraform `google_secret_manager_secret.database_url` and `secretmanager.googleapis.com` behind `var.enable_database_secret || var.enable_cloud_sql`.
+- **Moved Go to [ROADMAP.md](./ROADMAP.md):**
+  - Removed unfinished Go stubs (`--stacks go`, `moon/tasks-go.yml.tmpl`, `shared-go`, `moon-toolchain-go`) and created [ROADMAP.md](./ROADMAP.md) covering Go support, polyglot contracts, `mold upgrade`, and production add-ons.
+- **Fixed stale v1.3 / Turborepo doc drift:**
+  - Synchronized `SPEC.md`, `README.md`, `toolchain.md` (`skills.dirs` global config note), and template headers to v2.1; tracked `@axe-core/playwright` and `http-body-util` in `sources.json`.
+
+---
+
 ## [2.0.0] — 2026-12-23
 
 ### Breaking Changes

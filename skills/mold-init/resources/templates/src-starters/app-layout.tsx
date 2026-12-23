@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "__PROJECT_NAME__",
-  description: "Built with Mold v1.3 (Next.js App Router + React Aria + Tailwind v4).",
+  description: "Built with Mold v2.1 (Next.js App Router + React Aria + Tailwind v4).",
 };
 
 type RootLayoutProps = {

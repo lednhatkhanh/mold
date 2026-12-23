@@ -9,7 +9,7 @@ description: >-
 
 # mold-add-drizzle
 
-Add Drizzle ORM + `drizzle-kit` cleanly to a Mold project.
+Add Drizzle ORM + `drizzle-kit` cleanly to a Mold Next.js project.
 
 ## Rules
 
@@ -20,24 +20,15 @@ Add Drizzle ORM + `drizzle-kit` cleanly to a Mold project.
 
 ## Steps
 
-1. Install matching latest `rc` (or stable GA if promoted) versions of `drizzle-orm` and `drizzle-kit` (plus the Postgres driver, e.g. `postgres` or `pg`), exact-pinned in `pnpm-workspace.yaml` `catalog`.
-2. Ensure global pnpm `config.yaml` includes `skills.dirs` (e.g. `.agents/skills`), and in project `pnpm-workspace.yaml` add:
-   ```yaml
-   permissions:
-     drizzle-kit:
-       skills: true
-   ```
-   Then run `pnpm install` (or `pnpm approve drizzle-kit`) so pnpm links the version-matched `drizzle` skill into `.agents/skills/`.
+1. Run `<mold-root>/bin/mold add drizzle --target . --install` (pins matching `drizzle-orm` & `drizzle-kit` in `pnpm-workspace.yaml` `catalog:`, adds `db:generate` / `db:migrate` scripts, installs deps, and runs `pnpm approve drizzle-kit`), plus install the Postgres driver (`postgres` or `pg`).
+2. Ensure global pnpm `~/.config/pnpm/config.yaml` includes `skills.dirs: [".agents/skills"]` so pnpm links the version-matched `drizzle` skill into `.agents/skills/`.
 3. Add `DATABASE_URL` validation to `src/env/server.ts` (Zod 4 directly — no `@t3-oss/env-nextjs`).
 4. Create:
    - `drizzle.config.ts` pointing at `src/server/db/schema.ts` and committed SQL migrations folder `drizzle/`.
    - `src/server/db/index.ts` starting with `import "server-only"`.
    - `src/server/db/schema.ts`.
-5. Add package scripts:
-   - `db:generate`: `drizzle-kit generate`
-   - `db:migrate`: `drizzle-kit migrate`
-6. Enforce the import boundary in `.oxlintrc.json` (remember oxlint `no-restricted-imports` overrides **replace** rather than merge with the root rule):
+5. Enforce the import boundary in `.oxlintrc.json` (remember oxlint `no-restricted-imports` overrides **replace** rather than merge with the root rule):
    - Add `drizzle-orm` and `drizzle-orm/*` to top-level `no-restricted-imports` and to `**/src/domain/**/*.ts` (preserving `next/router`, `next/head`, and `foxact` / `foxact/*`).
    - Add an override for `**/src/server/db/**/*.ts` and `**/src/features/*/server/**/*.ts` that keeps `next/router`, `next/head`, and `foxact` / `foxact/*` restrictions while permitting `drizzle-orm`.
-7. Remind the user/agent to project query results to explicit serializable DTOs before passing them from RSC to client components, and use **Testcontainers (Postgres)** for integration tests against real migrations.
-8. Verify with `pnpm verify:fast` and confirm `.agents/skills/drizzle` exists without duplicates.
+6. Project query results to explicit serializable DTOs before passing them from RSC to client components, and use **Testcontainers (Postgres)** for integration tests against real migrations.
+7. Verify with `pnpm verify:fast` and `<mold-root>/bin/mold check-skills --project .`.

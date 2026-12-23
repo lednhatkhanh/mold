@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/post-edit.ts",
+            "command": "sh -c 'if [ -x \"$HOME/.gemini/config/plugins/mold/bin/mold\" ]; then exec \"$HOME/.gemini/config/plugins/mold/bin/mold\" hook post-edit; elif command -v mold >/dev/null 2>&1; then exec mold hook post-edit; else printf \"{}\"; fi'",
             "timeout": 5
           }
         ]
@@ -17,7 +17,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "node ./hooks/on-stop.ts",
+        "command": "sh -c 'if [ -x \"$HOME/.gemini/config/plugins/mold/bin/mold\" ]; then exec \"$HOME/.gemini/config/plugins/mold/bin/mold\" hook on-stop; elif command -v mold >/dev/null 2>&1; then exec mold hook on-stop; else printf \"{}\"; fi'",
         "timeout": 60
       }
     ]

@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+set -eu
+
+# Resolve canonical Mold plugin root (handles ~/.gemini/config/plugins/mold symlink).
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
+ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd -P)"
+BIN="$ROOT/target/release/mold"
+
+# Fast path (<1ms): execute prebuilt release binary when it is newer than Cargo.toml & src/.
+if [ -x "$BIN" ]; then
+  STALE="$(find "$ROOT/Cargo.toml" "$ROOT/src" -type f -newer "$BIN" -print -quit 2>/dev/null || true)"
+  if [ -z "$STALE" ]; then
+    export MOLD_ROOT="$ROOT"
+    exec "$BIN" "$@"
+  fi
+fi
+
+# Auto-compile once on first use or after source edits.
+cargo build --release --quiet --manifest-path "$ROOT/Cargo.toml" >&2
+export MOLD_ROOT="$ROOT"
+exec "$BIN" "$@"

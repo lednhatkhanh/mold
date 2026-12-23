@@ -1,0 +1,405 @@
+//! Incremental capability promoter (`mold add <capability...>`).
+//!
+//! Lets Antigravity promote opt-in capabilities (`nuqs`, `drizzle`, `auth`, `query`,
+//! `rust-db`, `rust-cache`, `terraform`) cleanly mid-project without hand-editing versions.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+
+use crate::cli::{AddArgs, Capability};
+use crate::commands::check_skills::scan_skills;
+use crate::commands::check_upstream::PortableBaseline;
+use crate::commands::scaffold::{
+    build_app_layout_tsx, build_rust_crate_cargo_toml, copy_template, pkg_version_spec,
+    resolve_project_name, scaffold_terraform, write_rendered, write_rust_sources,
+};
+
+/// Runs `mold add <capabilities...>`.
+///
+/// # Errors
+///
+/// Returns an error if the target project lacks the required base stack or file edits fail.
+pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
+    let root = fs::canonicalize(&args.target).unwrap_or_else(|_| args.target.clone());
+    let baseline: PortableBaseline = serde_json::from_str(
+        &fs::read_to_string(mold_root.join("baseline.json")).context("reading baseline.json")?,
+    )?;
+
+    let is_monorepo = root.join(".moon/workspace.yml").is_file();
+    let app_root = if root.join("apps/web/package.json").is_file() {
+        root.join("apps/web")
+    } else {
+        root.clone()
+    };
+    let rust_root = if root.join("services/api/Cargo.toml").is_file() {
+        root.join("services/api")
+    } else {
+        root.clone()
+    };
+
+    let project_name = resolve_project_name(&root, None);
+    let mut written = Vec::new();
+    let mut skipped = Vec::new();
+    let mut skill_cmds = Vec::new();
+    let mut needs_pnpm_install = false;
+
+    let skills_report = scan_skills(None, false);
+    let global_skills: BTreeSet<String> = skills_report
+        .global_skills
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+
+    // Track Rust capability toggles together if both rust-db and rust-cache are requested
+    let mut touch_rust = false;
+    let mut want_rust_db = false;
+    let mut want_rust_cache = false;
+
+    for cap in &args.capabilities {
+        match cap {
+            Capability::Nuqs => {
+                ensure_js_project(&app_root)?;
+                add_catalog_and_dep(
+                    &root,
+                    &app_root,
+                    "nuqs",
+                    &pkg_version_spec(&baseline, "nuqs", "2.10.3", "latest"),
+                    false,
+                )?;
+                let layout = app_root.join("src/app/layout.tsx");
+                if layout.is_file() {
+                    let current = fs::read_to_string(&layout)?;
+                    if !current.contains("NuqsAdapter") {
+                        write_rendered(
+                            &layout,
+                            &build_app_layout_tsx(&project_name, true),
+                            true,
+                            false,
+                            &mut written,
+                            &mut skipped,
+                        )?;
+                    }
+                }
+                needs_pnpm_install = true;
+            }
+            Capability::Query => {
+                ensure_js_project(&app_root)?;
+                add_catalog_and_dep(
+                    &root,
+                    &app_root,
+                    "@tanstack/react-query",
+                    &pkg_version_spec(&baseline, "@tanstack/react-query", "5.108.9", "latest"),
+                    false,
+                )?;
+                needs_pnpm_install = true;
+            }
+            Capability::Drizzle => {
+                ensure_js_project(&app_root)?;
+                add_catalog_and_dep(
+                    &root,
+                    &app_root,
+                    "drizzle-orm",
+                    &pkg_version_spec(&baseline, "drizzle-orm", "1.0.0-rc.6", "rc"),
+                    false,
+                )?;
+                add_catalog_and_dep(
+                    &root,
+                    &app_root,
+                    "drizzle-kit",
+                    &pkg_version_spec(&baseline, "drizzle-kit", "1.0.0-rc.6", "rc"),
+                    true,
+                )?;
+                add_package_scripts(
+                    &app_root,
+                    &[
+                        ("db:generate", "drizzle-kit generate"),
+                        ("db:migrate", "drizzle-kit migrate"),
+                    ],
+                )?;
+                skill_cmds.push("pnpm approve drizzle-kit".to_owned());
+                needs_pnpm_install = true;
+            }
+            Capability::Auth => {
+                ensure_js_project(&app_root)?;
+                add_catalog_and_dep(
+                    &root,
+                    &app_root,
+                    "better-auth",
+                    &pkg_version_spec(&baseline, "better-auth", "1.7.31", "latest"),
+                    false,
+                )?;
+                let auth_templates = mold_root.join("skills/mold-add-auth/resources");
+                let replacements = BTreeMap::new();
+                copy_template(
+                    &auth_templates.join("auth.ts.tmpl"),
+                    &app_root.join("src/server/auth.ts"),
+                    &replacements,
+                    args.force,
+                    false,
+                    &mut written,
+                    &mut skipped,
+                )?;
+                copy_template(
+                    &auth_templates.join("safe-action-authed.ts.tmpl"),
+                    &app_root.join("src/lib/safe-action.ts"),
+                    &replacements,
+                    args.force,
+                    false,
+                    &mut written,
+                    &mut skipped,
+                )?;
+                if !global_skills.contains("better-auth") {
+                    skill_cmds.push(
+                        "pnpm dlx skills add better-auth/skills -a antigravity -p -y".to_owned(),
+                    );
+                }
+                needs_pnpm_install = true;
+            }
+            Capability::RustDb => {
+                touch_rust = true;
+                want_rust_db = true;
+            }
+            Capability::RustCache => {
+                touch_rust = true;
+                want_rust_cache = true;
+            }
+            Capability::Terraform => {
+                let tf_templates = mold_root.join("skills/mold-add-terraform/resources/templates");
+                let tf_version = baseline
+                    .terraform
+                    .as_ref()
+                    .and_then(|t| t.version.as_deref())
+                    .unwrap_or("1.17.3");
+                let tf_minor = tf_version.split('.').take(2).collect::<Vec<_>>().join(".");
+                let google_major = baseline
+                    .terraform
+                    .as_ref()
+                    .and_then(|t| t.providers.get("hashicorp/google"))
+                    .and_then(|v| v.split('.').next())
+                    .unwrap_or("8");
+
+                let has_db = detect_existing_db(&app_root, &rust_root) || want_rust_db;
+                let mut replacements = BTreeMap::new();
+                replacements.insert("__PROJECT_NAME__", project_name.clone());
+                replacements.insert("__TF_MINOR__", tf_minor);
+                replacements.insert("__GOOGLE_MAJOR__", google_major.to_owned());
+                replacements.insert(
+                    "__ENABLE_DATABASE_SECRET__",
+                    if has_db { "true" } else { "false" }.to_owned(),
+                );
+
+                scaffold_terraform(
+                    &tf_templates,
+                    &root,
+                    is_monorepo,
+                    &replacements,
+                    args.force,
+                    &mut written,
+                    &mut skipped,
+                )?;
+                if is_monorepo {
+                    let init_templates = mold_root.join("skills/mold-init/resources/templates");
+                    copy_template(
+                        &init_templates.join("moon/tasks-terraform.yml.tmpl"),
+                        &root.join(".moon/tasks/tag-terraform.yml"),
+                        &replacements,
+                        args.force,
+                        false,
+                        &mut written,
+                        &mut skipped,
+                    )?;
+                }
+            }
+        }
+    }
+
+    if touch_rust {
+        let cargo_path = rust_root.join("Cargo.toml");
+        if !cargo_path.is_file() {
+            bail!("no Rust Cargo.toml found at {}", cargo_path.display());
+        }
+        let existing_cargo = fs::read_to_string(&cargo_path)?;
+        let has_db = want_rust_db || existing_cargo.contains("sqlx =");
+        let has_cache = want_rust_cache || existing_cargo.contains("moka =");
+        let crate_name = extract_crate_name(&existing_cargo).unwrap_or_else(|| {
+            if is_monorepo {
+                format!("{project_name}-api")
+            } else {
+                project_name.clone()
+            }
+        });
+        let crate_ident = crate_name.replace('-', "_");
+        let rust_version = baseline
+            .rust_stable
+            .as_ref()
+            .and_then(|r| r.version.as_deref())
+            .unwrap_or("1.100.1");
+        let rust_edition = baseline
+            .rust_stable
+            .as_ref()
+            .and_then(|r| r.edition.as_deref())
+            .unwrap_or("2024");
+
+        let next_cargo = build_rust_crate_cargo_toml(
+            &crate_name,
+            rust_version,
+            rust_edition,
+            &baseline,
+            is_monorepo,
+            has_db,
+            has_cache,
+        );
+        write_rendered(
+            &cargo_path,
+            &next_cargo,
+            true,
+            false,
+            &mut written,
+            &mut skipped,
+        )?;
+
+        let mut replacements = BTreeMap::new();
+        replacements.insert("__CRATE_NAME__", crate_name.clone());
+        replacements.insert("__CRATE_IDENT__", crate_ident.clone());
+        replacements.insert("__RUST_VERSION__", rust_version.to_owned());
+
+        let rust_templates = mold_root.join("skills/mold-add-rust/resources/templates");
+        write_rust_sources(
+            &rust_templates,
+            &rust_root,
+            &crate_name,
+            &crate_ident,
+            has_db,
+            has_cache,
+            &replacements,
+            true,
+            &mut written,
+            &mut skipped,
+        )?;
+    }
+
+    if args.install && needs_pnpm_install {
+        let status = Command::new("pnpm")
+            .arg("install")
+            .current_dir(&root)
+            .status()
+            .context("running pnpm install")?;
+        if !status.success() {
+            bail!("pnpm install failed");
+        }
+    }
+    if args.install {
+        for cmd in &skill_cmds {
+            let parts: Vec<&str> = cmd.split_whitespace().collect();
+            if let Some((bin, rest)) = parts.split_first() {
+                let status = Command::new(bin)
+                    .args(rest)
+                    .current_dir(&root)
+                    .status()
+                    .with_context(|| format!("running {cmd}"))?;
+                if !status.success() {
+                    bail!("command failed: {cmd}");
+                }
+            }
+        }
+    }
+
+    println!("Added capabilities to {}:", root.display());
+    println!("- Files updated/written: {}", written.len());
+    if !skipped.is_empty() {
+        println!("- Files skipped: {}", skipped.len());
+    }
+    if !args.install && !skill_cmds.is_empty() {
+        println!("- Follow-up skill commands:");
+        for cmd in &skill_cmds {
+            println!("    {cmd}");
+        }
+    }
+    Ok(())
+}
+
+fn ensure_js_project(app_root: &Path) -> Result<()> {
+    if !app_root.join("package.json").is_file() {
+        bail!("no package.json found at {}", app_root.display());
+    }
+    Ok(())
+}
+
+fn detect_existing_db(app_root: &Path, rust_root: &Path) -> bool {
+    let has_drizzle = fs::read_to_string(app_root.join("package.json"))
+        .is_ok_and(|s| s.contains("\"drizzle-orm\""));
+    let has_sqlx =
+        fs::read_to_string(rust_root.join("Cargo.toml")).is_ok_and(|s| s.contains("sqlx ="));
+    has_drizzle || has_sqlx
+}
+
+fn extract_crate_name(cargo_toml: &str) -> Option<String> {
+    let parsed: toml::Value = cargo_toml.parse().ok()?;
+    parsed
+        .get("package")?
+        .get("name")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+fn add_catalog_and_dep(
+    root: &Path,
+    app_root: &Path,
+    pkg_name: &str,
+    version_spec: &str,
+    is_dev: bool,
+) -> Result<()> {
+    let ws_path = root.join("pnpm-workspace.yaml");
+    if ws_path.is_file() {
+        let mut yaml = fs::read_to_string(&ws_path)?;
+        let formatted_key = if pkg_name.contains('@') || pkg_name.contains('/') {
+            format!("\"{pkg_name}\"")
+        } else {
+            pkg_name.to_owned()
+        };
+        let key_prefix = format!("  {formatted_key}:");
+        if !yaml.lines().any(|l| l.starts_with(&key_prefix)) {
+            if !yaml.ends_with('\n') {
+                yaml.push('\n');
+            }
+            yaml.push_str(&format!("  {formatted_key}: \"{version_spec}\"\n"));
+            fs::write(&ws_path, yaml)?;
+        }
+    }
+
+    let pkg_path = app_root.join("package.json");
+    let mut pkg: Value = serde_json::from_str(&fs::read_to_string(&pkg_path)?)?;
+    let section = if is_dev {
+        "devDependencies"
+    } else {
+        "dependencies"
+    };
+    if let Some(obj) = pkg.get_mut(section).and_then(Value::as_object_mut) {
+        obj.insert(pkg_name.to_owned(), json!("catalog:"));
+    }
+    fs::write(
+        &pkg_path,
+        format!("{}\n", serde_json::to_string_pretty(&pkg)?),
+    )?;
+    Ok(())
+}
+
+fn add_package_scripts(app_root: &Path, entries: &[(&str, &str)]) -> Result<()> {
+    let pkg_path = app_root.join("package.json");
+    let mut pkg: Value = serde_json::from_str(&fs::read_to_string(&pkg_path)?)?;
+    if let Some(scripts) = pkg.get_mut("scripts").and_then(Value::as_object_mut) {
+        for (k, v) in entries {
+            scripts.insert((*k).to_owned(), json!(v));
+        }
+    }
+    fs::write(
+        &pkg_path,
+        format!("{}\n", serde_json::to_string_pretty(&pkg)?),
+    )?;
+    Ok(())
+}

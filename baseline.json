@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T16:01:58.384Z",
+  "generatedAt": "2026-12-23T16:39:35.079361Z",
   "nodeLts": {
     "url": "https://nodejs.org/dist/index.json",
     "version": "v26.15.1",
@@ -20,11 +20,11 @@
     }
   },
   "packages": {
-    "pnpm": {
-      "name": "pnpm",
+    "@axe-core/playwright": {
+      "name": "@axe-core/playwright",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "12.30.1"
+        "latest": "4.14.1"
       }
     },
     "@moonrepo/cli": {
@@ -35,55 +35,11 @@
         "next": "3.0.0-alpha.2"
       }
     },
-    "typescript": {
-      "name": "typescript",
+    "@playwright/test": {
+      "name": "@playwright/test",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "7.1.2"
-      }
-    },
-    "next": {
-      "name": "next",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "16.5.3"
-      },
-      "pnpmSkills": []
-    },
-    "react": {
-      "name": "react",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "19.3.1"
-      }
-    },
-    "react-dom": {
-      "name": "react-dom",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "19.3.1"
-      }
-    },
-    "oxlint": {
-      "name": "oxlint",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "1.99.0"
-      },
-      "pnpmSkills": []
-    },
-    "oxlint-tsgolint": {
-      "name": "oxlint-tsgolint",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "7.1.2000"
-      }
-    },
-    "oxfmt": {
-      "name": "oxfmt",
-      "pinnedUnstable": true,
-      "versions": {
-        "latest": "0.84.0"
+        "latest": "1.66.1"
       }
     },
     "@shadcn/lint": {
@@ -92,93 +48,6 @@
       "versions": {
         "latest": "0.2.5"
       }
-    },
-    "cn": {
-      "name": "cn",
-      "pinnedUnstable": true,
-      "versions": {
-        "latest": "0.5.2"
-      }
-    },
-    "tailwindcss": {
-      "name": "tailwindcss",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "4.3.5"
-      }
-    },
-    "react-aria-components": {
-      "name": "react-aria-components",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "1.23.0"
-      },
-      "pnpmSkills": []
-    },
-    "react-aria": {
-      "name": "react-aria",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "3.54.0"
-      },
-      "pnpmSkills": []
-    },
-    "foxact": {
-      "name": "foxact",
-      "pinnedUnstable": true,
-      "versions": {
-        "latest": "0.3.14"
-      }
-    },
-    "jotai": {
-      "name": "jotai",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "3.1.1"
-      }
-    },
-    "next-safe-action": {
-      "name": "next-safe-action",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "8.7.4"
-      },
-      "pnpmSkills": []
-    },
-    "nuqs": {
-      "name": "nuqs",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "2.10.3"
-      },
-      "pnpmSkills": []
-    },
-    "es-toolkit": {
-      "name": "es-toolkit",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "1.54.0"
-      },
-      "pnpmSkills": []
-    },
-    "drizzle-orm": {
-      "name": "drizzle-orm",
-      "pinnedUnstable": true,
-      "versions": {
-        "latest": "0.45.4",
-        "rc": "1.0.0-rc.6"
-      }
-    },
-    "drizzle-kit": {
-      "name": "drizzle-kit",
-      "pinnedUnstable": true,
-      "versions": {
-        "latest": "0.31.11",
-        "rc": "1.0.0-rc.6"
-      },
-      "pnpmSkills": [
-        "drizzle"
-      ]
     },
     "@tanstack/react-form": {
       "name": "@tanstack/react-form",
@@ -196,13 +65,6 @@
       },
       "pnpmSkills": []
     },
-    "zod": {
-      "name": "zod",
-      "pinnedUnstable": false,
-      "versions": {
-        "latest": "4.6.7"
-      }
-    },
     "better-auth": {
       "name": "better-auth",
       "pinnedUnstable": true,
@@ -211,18 +73,52 @@
       },
       "pnpmSkills": []
     },
-    "vitest": {
-      "name": "vitest",
-      "pinnedUnstable": false,
+    "cn": {
+      "name": "cn",
+      "pinnedUnstable": true,
       "versions": {
-        "latest": "5.1.2"
+        "latest": "0.5.2"
       }
     },
-    "@playwright/test": {
-      "name": "@playwright/test",
+    "drizzle-kit": {
+      "name": "drizzle-kit",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.31.11",
+        "rc": "1.0.0-rc.6"
+      },
+      "pnpmSkills": [
+        "drizzle"
+      ]
+    },
+    "drizzle-orm": {
+      "name": "drizzle-orm",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.45.4",
+        "rc": "1.0.0-rc.6"
+      }
+    },
+    "es-toolkit": {
+      "name": "es-toolkit",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "1.66.1"
+        "latest": "1.54.0"
+      },
+      "pnpmSkills": []
+    },
+    "foxact": {
+      "name": "foxact",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.3.14"
+      }
+    },
+    "jotai": {
+      "name": "jotai",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "3.1.1"
       }
     },
     "knip": {
@@ -238,12 +134,175 @@
       "versions": {
         "latest": "2.3.3"
       }
+    },
+    "next": {
+      "name": "next",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "16.5.3"
+      },
+      "pnpmSkills": []
+    },
+    "next-safe-action": {
+      "name": "next-safe-action",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "8.7.4"
+      },
+      "pnpmSkills": []
+    },
+    "nuqs": {
+      "name": "nuqs",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "2.10.3"
+      },
+      "pnpmSkills": []
+    },
+    "oxfmt": {
+      "name": "oxfmt",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.84.0"
+      }
+    },
+    "oxlint": {
+      "name": "oxlint",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "1.99.0"
+      },
+      "pnpmSkills": []
+    },
+    "oxlint-tsgolint": {
+      "name": "oxlint-tsgolint",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "7.1.2000"
+      }
+    },
+    "pnpm": {
+      "name": "pnpm",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "12.30.1"
+      }
+    },
+    "react": {
+      "name": "react",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "19.3.1"
+      }
+    },
+    "react-aria": {
+      "name": "react-aria",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "3.54.0"
+      },
+      "pnpmSkills": []
+    },
+    "react-aria-components": {
+      "name": "react-aria-components",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "1.23.0"
+      },
+      "pnpmSkills": []
+    },
+    "react-dom": {
+      "name": "react-dom",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "19.3.1"
+      }
+    },
+    "tailwindcss": {
+      "name": "tailwindcss",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "4.3.5"
+      }
+    },
+    "typescript": {
+      "name": "typescript",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "7.1.2"
+      }
+    },
+    "vitest": {
+      "name": "vitest",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "5.1.2"
+      }
+    },
+    "zod": {
+      "name": "zod",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "4.6.7"
+      }
     }
   },
   "crates": {
+    "anyhow": {
+      "name": "anyhow",
+      "version": "1.0.105"
+    },
     "axum": {
       "name": "axum",
       "version": "0.8.9"
+    },
+    "bon": {
+      "name": "bon",
+      "version": "3.11.0"
+    },
+    "http-body-util": {
+      "name": "http-body-util",
+      "version": "0.1.5"
+    },
+    "jiff": {
+      "name": "jiff",
+      "version": "1.1.1"
+    },
+    "jiff-sqlx": {
+      "name": "jiff-sqlx",
+      "version": "1.0.0"
+    },
+    "moka": {
+      "name": "moka",
+      "version": "0.12.16"
+    },
+    "secrecy": {
+      "name": "secrecy",
+      "version": "0.10.3"
+    },
+    "serde": {
+      "name": "serde",
+      "version": "1.0.230"
+    },
+    "serde_json": {
+      "name": "serde_json",
+      "version": "1.0.157"
+    },
+    "sqlx": {
+      "name": "sqlx",
+      "version": "0.9.1"
+    },
+    "testcontainers": {
+      "name": "testcontainers",
+      "version": "0.29.2"
+    },
+    "testcontainers-modules": {
+      "name": "testcontainers-modules",
+      "version": "0.16.0"
+    },
+    "thiserror": {
+      "name": "thiserror",
+      "version": "2.0.21"
     },
     "tokio": {
       "name": "tokio",
@@ -257,17 +316,13 @@
       "name": "tower-http",
       "version": "0.7.1"
     },
-    "sqlx": {
-      "name": "sqlx",
-      "version": "0.9.1"
+    "tracing": {
+      "name": "tracing",
+      "version": "0.1.45"
     },
-    "jiff": {
-      "name": "jiff",
-      "version": "1.1.1"
-    },
-    "jiff-sqlx": {
-      "name": "jiff-sqlx",
-      "version": "1.0.0"
+    "tracing-subscriber": {
+      "name": "tracing-subscriber",
+      "version": "0.3.24"
     },
     "utoipa": {
       "name": "utoipa",
@@ -284,132 +339,32 @@
       "name": "utoipa-scalar",
       "version": "0.4.0"
     },
-    "moka": {
-      "name": "moka",
-      "version": "0.12.16"
-    },
-    "bon": {
-      "name": "bon",
-      "version": "3.11.0"
-    },
-    "thiserror": {
-      "name": "thiserror",
-      "version": "2.0.21"
-    },
-    "anyhow": {
-      "name": "anyhow",
-      "version": "1.0.105"
-    },
-    "tracing": {
-      "name": "tracing",
-      "version": "0.1.45"
-    },
-    "tracing-subscriber": {
-      "name": "tracing-subscriber",
-      "version": "0.3.24"
-    },
-    "serde": {
-      "name": "serde",
-      "version": "1.0.230"
-    },
-    "serde_json": {
-      "name": "serde_json",
-      "version": "1.0.157"
-    },
     "uuid": {
       "name": "uuid",
       "version": "1.29.3"
-    },
-    "secrecy": {
-      "name": "secrecy",
-      "version": "0.10.3"
-    },
-    "testcontainers": {
-      "name": "testcontainers",
-      "version": "0.29.2"
-    },
-    "testcontainers-modules": {
-      "name": "testcontainers-modules",
-      "version": "0.16.0"
     }
   },
   "docs": {
-    "titon-llms": {
-      "id": "titon-llms",
-      "url": "https://titon.dev/llms.txt",
+    "better-auth-llms": {
+      "id": "better-auth-llms",
+      "url": "https://better-auth.com/llms.txt",
       "status": 200,
       "lastUpdated": null,
-      "hash": "68dcbd9f67f9402b"
+      "hash": "4675f68f0f4991c0"
     },
-    "moon-docs": {
-      "id": "moon-docs",
-      "url": "https://titon.dev/moon/docs.mdx",
+    "better-auth-mcp": {
+      "id": "better-auth-mcp",
+      "url": "https://better-auth.com/docs/ai-resources/mcp",
       "status": 200,
       "lastUpdated": null,
-      "hash": "3a027328937d034f"
+      "hash": "d93c3bd6574f3412"
     },
-    "moon-mcp": {
-      "id": "moon-mcp",
-      "url": "https://titon.dev/moon/docs/guides/mcp.mdx",
+    "better-auth-skills": {
+      "id": "better-auth-skills",
+      "url": "https://better-auth.com/docs/ai-resources/skills",
       "status": 200,
       "lastUpdated": null,
-      "hash": "28c64e3be0ec1e2d"
-    },
-    "moon-recipes": {
-      "id": "moon-recipes",
-      "url": "https://titon.dev/moon/docs/guides/recipes.mdx",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "9044083cfab0a281"
-    },
-    "moon-debug-task": {
-      "id": "moon-debug-task",
-      "url": "https://titon.dev/moon/docs/skills/debug-task.mdx",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "6c76a4488577d31f"
-    },
-    "moon-migrate-turborepo": {
-      "id": "moon-migrate-turborepo",
-      "url": "https://titon.dev/moon/docs/extensions/migrate-turborepo.mdx",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "0be5ebf0f0985dc0"
-    },
-    "moon-toolchain-go": {
-      "id": "moon-toolchain-go",
-      "url": "https://titon.dev/moon/docs/toolchains/go.mdx",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "7a3f2097e5b478f9"
-    },
-    "moon-toolchain-rust": {
-      "id": "moon-toolchain-rust",
-      "url": "https://titon.dev/moon/docs/toolchains/rust.mdx",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "b514c4bee5048b6d"
-    },
-    "moon-toolchain-js": {
-      "id": "moon-toolchain-js",
-      "url": "https://titon.dev/moon/docs/toolchains/javascript.mdx",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "323534b1d623c3cd"
-    },
-    "moon-toolchain-pnpm": {
-      "id": "moon-toolchain-pnpm",
-      "url": "https://titon.dev/moon/docs/toolchains/javascript/pnpm.mdx",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "ba320cd485ac8c78"
-    },
-    "bon-guide": {
-      "id": "bon-guide",
-      "url": "https://bon-rs.com/guide/overview",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "a0805871cd78a9f2"
+      "hash": "860f38132fd63ead"
     },
     "blessed-crates": {
       "id": "blessed-crates",
@@ -418,187 +373,12 @@
       "lastUpdated": null,
       "hash": "0949b9e898f9a6bb"
     },
-    "pnpm-agent-skills": {
-      "id": "pnpm-agent-skills",
-      "url": "https://pnpm.io/agent-skills",
+    "bon-guide": {
+      "id": "bon-guide",
+      "url": "https://bon-rs.com/guide/overview",
       "status": 200,
       "lastUpdated": null,
-      "hash": "8951d57f60fda318"
-    },
-    "pnpm-supply-chain": {
-      "id": "pnpm-supply-chain",
-      "url": "https://pnpm.io/supply-chain-security",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "5b90777e93bd64e1"
-    },
-    "nextjs-llms": {
-      "id": "nextjs-llms",
-      "url": "https://nextjs.org/docs/llms.txt",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "3f83afc56bba8243"
-    },
-    "nextjs-ai-agents": {
-      "id": "nextjs-ai-agents",
-      "url": "https://nextjs.org/docs/app/guides/ai-agents.md",
-      "status": 200,
-      "lastUpdated": "2026-12-15",
-      "hash": "121045ba37f2725b"
-    },
-    "nextjs-react-introspection": {
-      "id": "nextjs-react-introspection",
-      "url": "https://nextjs.org/docs/app/guides/ai-agents/react-introspection.md",
-      "status": 200,
-      "lastUpdated": "2026-12-15",
-      "hash": "db8c4ed532d7a355"
-    },
-    "nextjs-mcp": {
-      "id": "nextjs-mcp",
-      "url": "https://nextjs.org/docs/app/guides/mcp.md",
-      "status": 200,
-      "lastUpdated": "2026-10-02",
-      "hash": "5c28f27431d38edb"
-    },
-    "nextjs-react-compiler": {
-      "id": "nextjs-react-compiler",
-      "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/reactCompiler.md",
-      "status": 200,
-      "lastUpdated": "2026-10-02",
-      "hash": "983263cc35ad30a6"
-    },
-    "nextjs-agent-rules": {
-      "id": "nextjs-agent-rules",
-      "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/agentRules.md",
-      "status": 200,
-      "lastUpdated": "2026-11-14",
-      "hash": "7703cca68872841e"
-    },
-    "oxc-llms": {
-      "id": "oxc-llms",
-      "url": "https://oxc.rs/llms.txt",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "96bc5d1d182d7e31"
-    },
-    "oxc-coding-agents": {
-      "id": "oxc-coding-agents",
-      "url": "https://oxc.rs/docs/guide/usage/coding-agents.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "919d0ebfef70e6a3"
-    },
-    "oxc-oxfmt": {
-      "id": "oxc-oxfmt",
-      "url": "https://oxc.rs/docs/guide/usage/formatter.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "f6770fd457086830"
-    },
-    "oxc-type-aware": {
-      "id": "oxc-type-aware",
-      "url": "https://oxc.rs/docs/guide/usage/linter/type-aware.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "b8e934de855e1e4e"
-    },
-    "tailwind-theme": {
-      "id": "tailwind-theme",
-      "url": "https://tailwindcss.com/docs/theme",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "d41b546d2a89e197"
-    },
-    "shadcn-lint-readme": {
-      "id": "shadcn-lint-readme",
-      "url": "https://raw.githubusercontent.com/shadcn-ui/lint/main/README.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "4574848d08a059f6"
-    },
-    "shadcn-lint-setup": {
-      "id": "shadcn-lint-setup",
-      "url": "https://raw.githubusercontent.com/shadcn-ui/lint/main/SETUP.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "e3fd0ca2ba80b383"
-    },
-    "shadcn-cn-readme": {
-      "id": "shadcn-cn-readme",
-      "url": "https://raw.githubusercontent.com/shadcn-ui/cn/main/README.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "032db18a360a3815"
-    },
-    "react-aria-ai": {
-      "id": "react-aria-ai",
-      "url": "https://react-aria.adobe.com/ai",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "7e7446c8fc6049f7"
-    },
-    "react-aria-llms": {
-      "id": "react-aria-llms",
-      "url": "https://react-aria.adobe.com/llms.txt",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "bf494fbd75dc316a"
-    },
-    "foxact-readme": {
-      "id": "foxact-readme",
-      "url": "https://raw.githubusercontent.com/SukkaW/foxact/master/packages/foxact/README.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "fa39afe76932550c"
-    },
-    "jotai-nextjs": {
-      "id": "jotai-nextjs",
-      "url": "https://raw.githubusercontent.com/pmndrs/jotai/main/docs/guides/nextjs.mdx",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "1e8f406a197e564d"
-    },
-    "es-toolkit-ai": {
-      "id": "es-toolkit-ai",
-      "url": "https://es-toolkit.dev/ai-integration.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "18991f6ddaa74eb6"
-    },
-    "es-toolkit-llms": {
-      "id": "es-toolkit-llms",
-      "url": "https://es-toolkit.dev/llms.txt",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "8209f5716acf1d94"
-    },
-    "next-safe-action-skills": {
-      "id": "next-safe-action-skills",
-      "url": "https://next-safe-action.dev/docs/ai-skills",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "24f0d5d6142afe3e"
-    },
-    "next-safe-action-llms": {
-      "id": "next-safe-action-llms",
-      "url": "https://next-safe-action.dev/llms.txt",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "7e1c68eeb1ee4232"
-    },
-    "nuqs-llms": {
-      "id": "nuqs-llms",
-      "url": "https://nuqs.dev/llms.txt",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "0364ffaccc0a2e30"
-    },
-    "nuqs-adapters": {
-      "id": "nuqs-adapters",
-      "url": "https://nuqs.dev/docs/adapters.md",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "58a4a4e7fe55aa95"
+      "hash": "a0805871cd78a9f2"
     },
     "drizzle-agents": {
       "id": "drizzle-agents",
@@ -614,13 +394,6 @@
       "lastUpdated": null,
       "hash": "56b22a3e0a77f119"
     },
-    "drizzle-mcp": {
-      "id": "drizzle-mcp",
-      "url": "https://orm.drizzle.team/docs/drizzle-kit-mcp",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "2b2ab37d3a4bef86"
-    },
     "drizzle-llms": {
       "id": "drizzle-llms",
       "url": "https://orm.drizzle.team/llms.txt",
@@ -628,26 +401,271 @@
       "lastUpdated": null,
       "hash": "455a7b8d9c861dc2"
     },
-    "better-auth-skills": {
-      "id": "better-auth-skills",
-      "url": "https://better-auth.com/docs/ai-resources/skills",
+    "drizzle-mcp": {
+      "id": "drizzle-mcp",
+      "url": "https://orm.drizzle.team/docs/drizzle-kit-mcp",
       "status": 200,
       "lastUpdated": null,
-      "hash": "860f38132fd63ead"
+      "hash": "2b2ab37d3a4bef86"
     },
-    "better-auth-mcp": {
-      "id": "better-auth-mcp",
-      "url": "https://better-auth.com/docs/ai-resources/mcp",
+    "es-toolkit-ai": {
+      "id": "es-toolkit-ai",
+      "url": "https://es-toolkit.dev/ai-integration.md",
       "status": 200,
       "lastUpdated": null,
-      "hash": "d93c3bd6574f3412"
+      "hash": "18991f6ddaa74eb6"
     },
-    "better-auth-llms": {
-      "id": "better-auth-llms",
-      "url": "https://better-auth.com/llms.txt",
+    "es-toolkit-llms": {
+      "id": "es-toolkit-llms",
+      "url": "https://es-toolkit.dev/llms.txt",
       "status": 200,
       "lastUpdated": null,
-      "hash": "4675f68f0f4991c0"
+      "hash": "8209f5716acf1d94"
+    },
+    "foxact-readme": {
+      "id": "foxact-readme",
+      "url": "https://raw.githubusercontent.com/SukkaW/foxact/master/packages/foxact/README.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "fa39afe76932550c"
+    },
+    "jotai-nextjs": {
+      "id": "jotai-nextjs",
+      "url": "https://raw.githubusercontent.com/pmndrs/jotai/main/docs/guides/nextjs.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "1e8f406a197e564d"
+    },
+    "lefthook-llms": {
+      "id": "lefthook-llms",
+      "url": "https://lefthook.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "611bb0a5c15581f4"
+    },
+    "moon-debug-task": {
+      "id": "moon-debug-task",
+      "url": "https://titon.dev/moon/docs/skills/debug-task.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "6c76a4488577d31f"
+    },
+    "moon-docs": {
+      "id": "moon-docs",
+      "url": "https://titon.dev/moon/docs.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "3a027328937d034f"
+    },
+    "moon-mcp": {
+      "id": "moon-mcp",
+      "url": "https://titon.dev/moon/docs/guides/mcp.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "28c64e3be0ec1e2d"
+    },
+    "moon-migrate-turborepo": {
+      "id": "moon-migrate-turborepo",
+      "url": "https://titon.dev/moon/docs/extensions/migrate-turborepo.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "0be5ebf0f0985dc0"
+    },
+    "moon-recipes": {
+      "id": "moon-recipes",
+      "url": "https://titon.dev/moon/docs/guides/recipes.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "9044083cfab0a281"
+    },
+    "moon-toolchain-js": {
+      "id": "moon-toolchain-js",
+      "url": "https://titon.dev/moon/docs/toolchains/javascript.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "323534b1d623c3cd"
+    },
+    "moon-toolchain-pnpm": {
+      "id": "moon-toolchain-pnpm",
+      "url": "https://titon.dev/moon/docs/toolchains/javascript/pnpm.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "ba320cd485ac8c78"
+    },
+    "moon-toolchain-rust": {
+      "id": "moon-toolchain-rust",
+      "url": "https://titon.dev/moon/docs/toolchains/rust.mdx",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "b514c4bee5048b6d"
+    },
+    "next-safe-action-llms": {
+      "id": "next-safe-action-llms",
+      "url": "https://next-safe-action.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "7e1c68eeb1ee4232"
+    },
+    "next-safe-action-skills": {
+      "id": "next-safe-action-skills",
+      "url": "https://next-safe-action.dev/docs/ai-skills",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "24f0d5d6142afe3e"
+    },
+    "nextjs-agent-rules": {
+      "id": "nextjs-agent-rules",
+      "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/agentRules.md",
+      "status": 200,
+      "lastUpdated": "2026-11-14",
+      "hash": "7703cca68872841e"
+    },
+    "nextjs-ai-agents": {
+      "id": "nextjs-ai-agents",
+      "url": "https://nextjs.org/docs/app/guides/ai-agents.md",
+      "status": 200,
+      "lastUpdated": "2026-12-15",
+      "hash": "121045ba37f2725b"
+    },
+    "nextjs-llms": {
+      "id": "nextjs-llms",
+      "url": "https://nextjs.org/docs/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "3f83afc56bba8243"
+    },
+    "nextjs-mcp": {
+      "id": "nextjs-mcp",
+      "url": "https://nextjs.org/docs/app/guides/mcp.md",
+      "status": 200,
+      "lastUpdated": "2026-10-02",
+      "hash": "5c28f27431d38edb"
+    },
+    "nextjs-react-compiler": {
+      "id": "nextjs-react-compiler",
+      "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/reactCompiler.md",
+      "status": 200,
+      "lastUpdated": "2026-10-02",
+      "hash": "983263cc35ad30a6"
+    },
+    "nextjs-react-introspection": {
+      "id": "nextjs-react-introspection",
+      "url": "https://nextjs.org/docs/app/guides/ai-agents/react-introspection.md",
+      "status": 200,
+      "lastUpdated": "2026-12-15",
+      "hash": "db8c4ed532d7a355"
+    },
+    "nuqs-adapters": {
+      "id": "nuqs-adapters",
+      "url": "https://nuqs.dev/docs/adapters.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "58a4a4e7fe55aa95"
+    },
+    "nuqs-llms": {
+      "id": "nuqs-llms",
+      "url": "https://nuqs.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "0364ffaccc0a2e30"
+    },
+    "oxc-coding-agents": {
+      "id": "oxc-coding-agents",
+      "url": "https://oxc.rs/docs/guide/usage/coding-agents.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "919d0ebfef70e6a3"
+    },
+    "oxc-llms": {
+      "id": "oxc-llms",
+      "url": "https://oxc.rs/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "96bc5d1d182d7e31"
+    },
+    "oxc-oxfmt": {
+      "id": "oxc-oxfmt",
+      "url": "https://oxc.rs/docs/guide/usage/formatter.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "f6770fd457086830"
+    },
+    "oxc-type-aware": {
+      "id": "oxc-type-aware",
+      "url": "https://oxc.rs/docs/guide/usage/linter/type-aware.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "b8e934de855e1e4e"
+    },
+    "playwright-agents": {
+      "id": "playwright-agents",
+      "url": "https://playwright.dev/docs/test-agents",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "dfd472152c1c4329"
+    },
+    "playwright-cli-skills": {
+      "id": "playwright-cli-skills",
+      "url": "https://playwright.dev/agent-cli/skills",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "4443cd883ffa0888"
+    },
+    "pnpm-agent-skills": {
+      "id": "pnpm-agent-skills",
+      "url": "https://pnpm.io/agent-skills",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "8951d57f60fda318"
+    },
+    "pnpm-supply-chain": {
+      "id": "pnpm-supply-chain",
+      "url": "https://pnpm.io/supply-chain-security",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "5b90777e93bd64e1"
+    },
+    "react-aria-ai": {
+      "id": "react-aria-ai",
+      "url": "https://react-aria.adobe.com/ai",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "7e7446c8fc6049f7"
+    },
+    "react-aria-llms": {
+      "id": "react-aria-llms",
+      "url": "https://react-aria.adobe.com/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "bf494fbd75dc316a"
+    },
+    "shadcn-cn-readme": {
+      "id": "shadcn-cn-readme",
+      "url": "https://raw.githubusercontent.com/shadcn-ui/cn/main/README.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "032db18a360a3815"
+    },
+    "shadcn-lint-readme": {
+      "id": "shadcn-lint-readme",
+      "url": "https://raw.githubusercontent.com/shadcn-ui/lint/main/README.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "4574848d08a059f6"
+    },
+    "shadcn-lint-setup": {
+      "id": "shadcn-lint-setup",
+      "url": "https://raw.githubusercontent.com/shadcn-ui/lint/main/SETUP.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "e3fd0ca2ba80b383"
+    },
+    "tailwind-theme": {
+      "id": "tailwind-theme",
+      "url": "https://tailwindcss.com/docs/theme",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "d41b546d2a89e197"
     },
     "tanstack-form-ssr": {
       "id": "tanstack-form-ssr",
@@ -663,12 +681,12 @@
       "lastUpdated": null,
       "hash": "f21fa407b552df35"
     },
-    "zod-llms": {
-      "id": "zod-llms",
-      "url": "https://zod.dev/llms.txt",
+    "titon-llms": {
+      "id": "titon-llms",
+      "url": "https://titon.dev/llms.txt",
       "status": 200,
       "lastUpdated": null,
-      "hash": "f032836d3ad03d07"
+      "hash": "68dcbd9f67f9402b"
     },
     "vitest-llms": {
       "id": "vitest-llms",
@@ -677,29 +695,27 @@
       "lastUpdated": null,
       "hash": "65a66e9765225ce5"
     },
-    "playwright-cli-skills": {
-      "id": "playwright-cli-skills",
-      "url": "https://playwright.dev/agent-cli/skills",
+    "zod-llms": {
+      "id": "zod-llms",
+      "url": "https://zod.dev/llms.txt",
       "status": 200,
       "lastUpdated": null,
-      "hash": "4443cd883ffa0888"
-    },
-    "playwright-agents": {
-      "id": "playwright-agents",
-      "url": "https://playwright.dev/docs/test-agents",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "dfd472152c1c4329"
-    },
-    "lefthook-llms": {
-      "id": "lefthook-llms",
-      "url": "https://lefthook.dev/llms.txt",
-      "status": 200,
-      "lastUpdated": null,
-      "hash": "611bb0a5c15581f4"
+      "hash": "f032836d3ad03d07"
     }
   },
   "skillRepos": {
+    "better-auth": {
+      "id": "better-auth",
+      "githubRepo": "better-auth/skills",
+      "headSha": "20c9e88a5c00",
+      "committedAt": "2026-09-01T00:22:31Z"
+    },
+    "es-toolkit": {
+      "id": "es-toolkit",
+      "githubRepo": "toss/es-toolkit",
+      "headSha": "94e87240ab44",
+      "committedAt": "2026-12-23T02:33:56Z"
+    },
     "moon-debug-task": {
       "id": "moon-debug-task",
       "githubRepo": "moonrepo/moon",
@@ -711,18 +727,6 @@
       "githubRepo": "next-safe-action/skills",
       "headSha": "552724c9b3fd",
       "committedAt": "2026-12-14T19:01:57Z"
-    },
-    "es-toolkit": {
-      "id": "es-toolkit",
-      "githubRepo": "toss/es-toolkit",
-      "headSha": "94e87240ab44",
-      "committedAt": "2026-12-23T02:33:56Z"
-    },
-    "better-auth": {
-      "id": "better-auth",
-      "githubRepo": "better-auth/skills",
-      "headSha": "20c9e88a5c00",
-      "committedAt": "2026-09-01T00:22:31Z"
     }
   }
 }
