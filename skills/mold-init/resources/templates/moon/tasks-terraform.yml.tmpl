@@ -1,57 +1,57 @@
 # yaml-language-server: $schema=../cache/schemas/tasks.json
-$schema: '../cache/schemas/tasks.json'
+$schema: "../cache/schemas/tasks.json"
 
 inheritedBy:
   tags:
-    - 'terraform'
+    - "terraform"
 
 tasks:
   format:
-    command: 'terraform fmt -recursive'
+    command: "terraform fmt -recursive"
     toolchains:
-      - 'system'
+      - "system"
     options:
       cache: false
 
   format-check:
-    command: 'terraform fmt -check -recursive'
+    command: "terraform fmt -check -recursive"
     toolchains:
-      - 'system'
+      - "system"
 
   validate:
-    script: 'terraform init -backend=false -input=false >/dev/null && terraform validate'
+    script: "terraform init -backend=false -input=false >/dev/null && terraform validate"
     toolchains:
-      - 'system'
+      - "system"
 
   test:
-    script: 'terraform init -backend=false -input=false >/dev/null && terraform test'
+    script: "terraform init -backend=false -input=false >/dev/null && terraform test"
     toolchains:
-      - 'system'
+      - "system"
 
   verify-fast:
-    command: 'noop'
+    command: "noop"
     toolchains:
-      - 'system'
+      - "system"
     deps:
-      - '~:format-check'
-      - '~:validate'
-      - '~:test'
+      - "~:format-check"
+      - "~:validate"
+      - "~:test"
     options:
       cache: false
 
   setup:
-    command: './scripts/setup.sh'
+    command: "./scripts/setup.sh"
     toolchains:
-      - 'system'
+      - "system"
     options:
       cache: false
       runInCI: false
       interactive: true
 
   teardown:
-    command: './scripts/teardown.sh'
+    command: "./scripts/teardown.sh"
     toolchains:
-      - 'system'
+      - "system"
     options:
       cache: false
       runInCI: false

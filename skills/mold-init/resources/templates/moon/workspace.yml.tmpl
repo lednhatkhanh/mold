@@ -1,20 +1,20 @@
 # yaml-language-server: $schema=./cache/schemas/workspace.json
-$schema: './cache/schemas/workspace.json'
+$schema: "./cache/schemas/workspace.json"
 
 vcs:
-  client: 'git'
-  defaultBranch: 'main'
+  client: "git"
+  defaultBranch: "main"
 
 projects:
   globs:
-    - 'apps/*'
-    - 'packages/*'
-    - 'services/*'
-    - 'crates/*'
-    - 'infra/*'
+    - "apps/*"
+    - "packages/*"
+    - "services/*"
+    - "crates/*"
+    - "infra/*"
 
 constraints:
   tagRelationships:
-    frontend: ['shared-ts', 'contracts']
-    backend: ['shared-rust', 'contracts']
+    frontend: ["shared-ts", "contracts"]
+    backend: ["shared-rust", "contracts"]
     infra: []

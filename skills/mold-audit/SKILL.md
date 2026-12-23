@@ -19,11 +19,11 @@ Audit an existing repository against **Mold v2.1** rules (see `SPEC.md` at the M
    <mold-root>/bin/mold audit --project .
    ```
    This deterministically checks:
-   - **Antigravity skill & harness hygiene:** Global skill duplicates (`~/.gemini/config/`), project `.agents/skills/` overlaps, `AGENTS.md` exact `24,000`-byte cap, `.agents/hooks.json`, and stray non-Antigravity agent files (`CLAUDE.md`, `.claude/`, `.cursor/`, `.codex/`).
-   - **Monorepo (Moon vs. legacy Turborepo):** Flags `turbo.json` / `"turbo"` for Moon migration; verifies `.moon/workspace.yml`, `.moon/toolchains.yml`, local `.moon/cache/schemas/*.json` `$schema` paths, and `.moon/cache` in `.dockerignore`.
+   - **Antigravity skill & harness hygiene:** Global skill duplicates (`~/.gemini/config/`), project `.agents/skills/` overlaps, legacy Turborepo skills (`turborepo` / legacy `add`), missing Moon `debug-task` skill, `AGENTS.md` exact `24,000`-byte cap, `.agents/hooks.json` (flagging legacy `node ./hooks/*.ts` commands or leftover `.agents/hooks/*.ts` scripts), and stray non-Antigravity agent files (`CLAUDE.md`, `.claude/`, `.cursor/`, `.codex/`).
+   - **Monorepo (Moon vs. legacy Turborepo):** Flags `turbo.json` / `"turbo"` for Moon migration and stale `.turbo` / `TURBO_` references in `.gitignore`, `.dockerignore`, `.oxlintrc.json`, `oxfmt.config.ts`, and `knip.json`; verifies `.moon/workspace.yml`, `.moon/toolchains.yml`, local `.moon/cache/schemas/*.json` `$schema` paths, and `.moon/cache` in `.dockerignore`.
    - **Next.js / TypeScript** *(when `package.json` exists)*: `type: module`, `pnpm@12`, `#/*` imports, banned deps, exact-pinned `0.x`/`rc` specs, `minimumReleaseAge`, strict TS flags, `reactCompiler`/`cacheComponents` (plus banning `export const dynamic = "force-dynamic"` under `cacheComponents`), `.oxlintrc.json`, `oxfmt.config.ts`, `playwright.config.ts` production server, `server-only`, cross-feature deep imports, `as unknown as`, unjustified manual memoization, and generic `index.ts` barrels.
-   - **Rust** *(when `Cargo.toml` exists)*: `edition = "2024"`, `clippy::mod_module_files = "deny"`, zero `mod.rs` files under `src/**`, `rust-toolchain.toml`, `deny.toml`, and banned `chrono` crate.
-   - **GCP Terraform** *(when `terraform.tf` exists)*: `disable_on_destroy = false` on `google_project_service`, presence of both `scripts/setup.sh` and `scripts/teardown.sh`, `tests/*.tftest.hcl` unit tests, and zero committed `*.tfstate` or `terraform.tfvars`.
+   - **Rust** *(when `Cargo.toml` exists — single crate or multi-crate `crates/*` / `services/*` workspace)*: `edition = "2024"` (including `edition.workspace = true`), `clippy::mod_module_files = "deny"`, zero `mod.rs` files under every workspace member's `src/**`, `rust-toolchain.toml`, `deny.toml`, and banned `chrono` crate across root and member manifests.
+   - **GCP Terraform** *(auto-detected in `infra/gcp/`, `infra/*`, `terraform/`, or `./terraform.tf`)*: `disable_on_destroy = false` on `google_project_service`, presence of both `scripts/setup.sh` and `scripts/teardown.sh`, `tests/*.tftest.hcl` unit tests, and zero git-tracked or unignored `*.tfstate` / `terraform.tfvars` files.
 
 2. **Perform high-judgment architectural review** (only for stacks present in the repo):
    - **Next.js / TS:** DTO & authz boundaries, `useEffect` discipline, `<Suspense>` around request-time reads, typed cache tags, `Result<T, E>` + discriminated unions.
@@ -31,11 +31,20 @@ Audit an existing repository against **Mold v2.1** rules (see `SPEC.md` at the M
    - **Terraform / GCP:** Defer to global `terraform-style-guide` / `terraform-test` / `gcloud`; verify two-phase teardown cleanly unlocks `deletion_protection` and leaves zero orphaned billable resources.
 
 3. **Migrating legacy Turborepo → Moon** *(if `turbo.json` was detected)*:
+   Install `@moonrepo/cli` locally first (or install `moon` globally via `proto install moon`) so migration works without a global `moon` binary:
    ```bash
-   moon init
-   moon extension add migrate-turborepo
-   moon ext migrate-turborepo -- --cleanup
+   pnpm add -D -w @moonrepo/cli
+   pnpm exec moon init
+   pnpm exec moon extension add migrate-turborepo
+   pnpm exec moon ext migrate-turborepo -- --cleanup
    ```
-   Then add `inheritedBy` to `.moon/tasks/*.yml`, remove `migrate-turborepo` from `.moon/extensions.yml`, replace `"turbo"` with `"@moonrepo/cli"`, and install `pnpm dlx skills add moonrepo/moon --skill debug-task -a antigravity -p -y`.
+   Then remove `migrate-turborepo` from `.moon/extensions.yml`, remove `"turbo"` and stale `.turbo` config references, sync Mold's harness/tasks non-destructively via `<mold-root>/bin/mold upgrade --dry-run` → `<mold-root>/bin/mold upgrade --cleanup-legacy`, and install `pnpm dlx skills add moonrepo/moon --skill debug-task -a antigravity -p -y`.
 
-4. **Report findings** grouped into **Critical**, **Recommended**, and **Hygiene**, and **wait for approval** before applying fixes.
+4. **Non-destructive harness upgrades (`mold upgrade` / `mold sync-harness`):**
+   To update `.agents/hooks.json`, `.prototools`, `.moon/toolchains.yml`, and `.moon/tasks/*.yml` (plus optional `--catalog` bumps and `--cleanup-legacy` removal of old `.agents/hooks/*.ts`) without touching app code or `AGENTS.md`:
+   ```bash
+   <mold-root>/bin/mold upgrade --target . --dry-run
+   <mold-root>/bin/mold upgrade --target . --cleanup-legacy
+   ```
+
+5. **Report findings** grouped into **Critical**, **Recommended**, and **Hygiene**, and **wait for approval** before applying fixes.

@@ -302,6 +302,15 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
                 &mut written,
                 &mut skipped,
             )?;
+            copy_template(
+                &init_templates.join("moon/tasks-rust-backend.yml.tmpl"),
+                &root.join(".moon/tasks/tag-backend.yml"),
+                &replacements,
+                args.force,
+                false,
+                &mut written,
+                &mut skipped,
+            )?;
         }
         if args.terraform {
             copy_template(
@@ -348,7 +357,7 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
         )?;
         write_rendered(
             &root.join("knip.json"),
-            &build_knip_json(args.no_ui_starters),
+            &build_knip_json(is_monorepo, args.terraform, args.no_ui_starters),
             args.force,
             false,
             &mut written,
@@ -416,7 +425,7 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
             )?;
             write_rendered(
                 &app_root.join("moon.yml"),
-                "# yaml-language-server: $schema=../../.moon/cache/schemas/project.json\n$schema: '../../.moon/cache/schemas/project.json'\n\nlanguage: 'typescript'\nlayer: 'application'\nstack: 'frontend'\ntags:\n  - 'frontend'\n  - 'nextjs'\n",
+                "# yaml-language-server: $schema=../../.moon/cache/schemas/project.json\n$schema: \"../../.moon/cache/schemas/project.json\"\n\nlanguage: \"typescript\"\nlayer: \"application\"\nstack: \"frontend\"\ntags:\n  - \"frontend\"\n  - \"nextjs\"\n",
                 args.force,
                 false,
                 &mut written,
@@ -550,7 +559,7 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
             )?;
             write_rendered(
                 &rust_root.join("moon.yml"),
-                "# yaml-language-server: $schema=../../.moon/cache/schemas/project.json\n$schema: '../../.moon/cache/schemas/project.json'\n\nlanguage: 'rust'\nlayer: 'application'\nstack: 'backend'\ntags:\n  - 'backend'\n  - 'rust'\n\ntasks:\n  dev:\n    command: 'cargo run'\n    preset: 'server'\n",
+                "# yaml-language-server: $schema=../../.moon/cache/schemas/project.json\n$schema: \"../../.moon/cache/schemas/project.json\"\n\nlanguage: \"rust\"\nlayer: \"application\"\nstack: \"backend\"\ntags:\n  - \"backend\"\n  - \"rust\"\n\ntasks:\n  dev:\n    command: \"cargo run\"\n    preset: \"server\"\n",
                 args.force,
                 false,
                 &mut written,
@@ -661,7 +670,7 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
             ),
             (
                 "es-toolkit",
-                "pnpm dlx skills add toss/es-toolkit -a antigravity -p -y",
+                "pnpm dlx skills add toss/es-toolkit --skill guide --skill migrate --skill recommend -a antigravity -p -y",
             ),
         ] {
             if global_set.contains(key) {
@@ -716,6 +725,11 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
         if !status.success() {
             bail!("pnpm install failed");
         }
+        // Normalize generated JSON/Markdown/TOML formatting with oxfmt so `:verify-fast` passes immediately.
+        let _ = Command::new("pnpm")
+            .args(["exec", "oxfmt"])
+            .current_dir(&root)
+            .status();
     }
     if args.skills {
         for cmd in &skill_commands {
@@ -795,7 +809,7 @@ pub fn scaffold_terraform(
     if is_monorepo {
         write_rendered(
             &tf_root.join("moon.yml"),
-            "# yaml-language-server: $schema=../../.moon/cache/schemas/project.json\n$schema: '../../.moon/cache/schemas/project.json'\n\nlanguage: 'other'\nlayer: 'configuration'\nstack: 'infrastructure'\ntags:\n  - 'infra'\n  - 'terraform'\ntoolchains:\n  default: 'system'\n",
+            "# yaml-language-server: $schema=../../.moon/cache/schemas/project.json\n$schema: \"../../.moon/cache/schemas/project.json\"\n\nlanguage: \"other\"\nlayer: \"configuration\"\nstack: \"infrastructure\"\ntags:\n  - \"infra\"\n  - \"terraform\"\ntoolchains:\n  default: \"system\"\n",
             force,
             false,
             written,
@@ -1364,29 +1378,51 @@ fn build_catalog(
     catalog
 }
 
-fn build_knip_json(no_ui_starters: bool) -> String {
-    let mut ignore_deps = vec![
-        "@tanstack/react-form",
-        "es-toolkit",
-        "lefthook",
-        "react-aria",
-    ];
-    if no_ui_starters {
-        ignore_deps.push("cn");
-        ignore_deps.push("react-aria-components");
-        ignore_deps.sort_unstable();
+fn build_knip_json(is_monorepo: bool, has_terraform: bool, no_ui_starters: bool) -> String {
+    let mut app_ignore_deps = vec!["@tanstack/react-form", "es-toolkit", "react-aria"];
+    if !is_monorepo {
+        app_ignore_deps.push("lefthook");
     }
-    let val = json!({
-        "$schema": "https://unpkg.com/knip@6/schema.json",
-        "entry": [
-            "src/env/{server,client}.ts",
-            "src/lib/{cn,form,result,safe-action}.ts",
-            "src/lib/hooks/index.ts",
-            "src/components/ui/**/*.{ts,tsx}"
-        ],
-        "ignore": [".agents/**"],
-        "ignoreDependencies": ignore_deps
-    });
+    if no_ui_starters {
+        app_ignore_deps.push("cn");
+        app_ignore_deps.push("react-aria-components");
+    }
+    app_ignore_deps.sort_unstable();
+
+    let entry = json!([
+        "src/env/{server,client}.ts",
+        "src/lib/{cn,form,result,safe-action}.ts",
+        "src/lib/hooks/index.ts",
+        "src/components/ui/**/*.{ts,tsx}"
+    ]);
+    let project = json!(["src/**/*.{ts,tsx,css}", "e2e/**/*.ts"]);
+
+    let val = if is_monorepo {
+        let mut ignore_binaries = vec!["noop", "next", "playwright", "vitest"];
+        if has_terraform {
+            ignore_binaries.push("terraform");
+        }
+        json!({
+            "$schema": "https://unpkg.com/knip@6/schema.json",
+            "workspaces": {
+                ".": {
+                    "ignoreBinaries": ignore_binaries
+                },
+                "apps/web": {
+                    "entry": entry,
+                    "project": project,
+                    "ignoreDependencies": app_ignore_deps
+                }
+            }
+        })
+    } else {
+        json!({
+            "$schema": "https://unpkg.com/knip@6/schema.json",
+            "entry": entry,
+            "project": project,
+            "ignoreDependencies": app_ignore_deps
+        })
+    };
     format!(
         "{}\n",
         serde_json::to_string_pretty(&val).unwrap_or_default()
@@ -1506,26 +1542,30 @@ fn build_app_package_json(
     scripts.insert("build".to_owned(), json!("next build"));
     scripts.insert("start".to_owned(), json!("next start"));
     scripts.insert("typecheck".to_owned(), json!("tsc --noEmit"));
-    scripts.insert(
-        "lint".to_owned(),
-        json!("oxlint --type-aware --deny-warnings --format=agent"),
-    );
-    scripts.insert("format".to_owned(), json!("oxfmt"));
-    scripts.insert("format:check".to_owned(), json!("oxfmt --check"));
+    if is_root_single {
+        scripts.insert(
+            "lint".to_owned(),
+            json!("oxlint --type-aware --deny-warnings --format=agent"),
+        );
+        scripts.insert("format".to_owned(), json!("oxfmt"));
+        scripts.insert("format:check".to_owned(), json!("oxfmt --check"));
+    }
     scripts.insert("test".to_owned(), json!("vitest run --passWithNoTests"));
     scripts.insert(
         "test:changed".to_owned(),
         json!("git rev-parse --verify HEAD >/dev/null 2>&1 && vitest run --changed --passWithNoTests || vitest run --passWithNoTests"),
     );
     scripts.insert("e2e".to_owned(), json!("playwright test"));
-    scripts.insert(
-        "verify:fast".to_owned(),
-        json!("pnpm format:check && pnpm typecheck && pnpm lint && pnpm test:changed"),
-    );
-    scripts.insert(
-        "verify".to_owned(),
-        json!("pnpm format:check && pnpm typecheck && pnpm lint && pnpm exec knip && pnpm test && pnpm build && pnpm e2e"),
-    );
+    if is_root_single {
+        scripts.insert(
+            "verify:fast".to_owned(),
+            json!("pnpm format:check && pnpm typecheck && pnpm lint && pnpm test:changed"),
+        );
+        scripts.insert(
+            "verify".to_owned(),
+            json!("pnpm format:check && pnpm typecheck && pnpm lint && pnpm exec knip && pnpm test && pnpm build && pnpm e2e"),
+        );
+    }
     if args.drizzle {
         scripts.insert("db:generate".to_owned(), json!("drizzle-kit generate"));
         scripts.insert("db:migrate".to_owned(), json!("drizzle-kit migrate"));
@@ -1592,29 +1632,33 @@ fn build_moon_root_package_json(project_name: &str, node_major: u32, pnpm_versio
     })
 }
 
-fn build_moon_toolchains_yml(
+/// Renders `.moon/toolchains.yml` formatted to match `oxfmt`.
+#[must_use]
+pub fn build_moon_toolchains_yml(
     stacks: &[Stack],
     node_version: &str,
     pnpm_version: &str,
     rust_version: &str,
 ) -> String {
     let mut sections = vec![
-        "# yaml-language-server: $schema=./cache/schemas/toolchains.json\n$schema: './cache/schemas/toolchains.json'".to_owned(),
+        "# yaml-language-server: $schema=./cache/schemas/toolchains.json\n$schema: \"./cache/schemas/toolchains.json\"".to_owned(),
     ];
     if stacks.contains(&Stack::Nextjs) {
         sections.push(format!(
-            "javascript:\n  packageManager: 'pnpm'\n  dedupeOnLockfileChange: true\n  inferTasksFromScripts: false\n  syncPackageManagerField: true\n\nnode:\n  version: '{node_version}'\n\npnpm:\n  version: '{pnpm_version}'"
+            "javascript:\n  packageManager: \"pnpm\"\n  dedupeOnLockfileChange: true\n  inferTasksFromScripts: false\n  syncPackageManagerField: true\n\nnode:\n  version: \"{node_version}\"\n\npnpm:\n  version: \"{pnpm_version}\""
         ));
     }
     if stacks.contains(&Stack::Rust) {
         sections.push(format!(
-            "rust:\n  version: '{rust_version}'\n  syncToolchainConfig: true\n  addMsrvConstraint: true\n  components:\n    - 'rustfmt'\n    - 'clippy'"
+            "rust:\n  version: \"{rust_version}\"\n  syncToolchainConfig: true\n  addMsrvConstraint: true\n  components:\n    - \"rustfmt\"\n    - \"clippy\""
         ));
     }
     format!("{}\n", sections.join("\n\n"))
 }
 
-fn build_prototools(
+/// Renders `.prototools` for active stacks.
+#[must_use]
+pub fn build_prototools(
     stacks: &[Stack],
     moon_version: &str,
     node_version: &str,
@@ -1699,7 +1743,10 @@ fn compose_agents_md(args: &ScaffoldArgs, stacks: &[Stack], nextjs_template: &st
                 "\n- **Cache:** `moka::future::Cache` in `AppState` with explicit capacity & TTL.",
             );
         }
-        rust_sec.push_str("\n- **Lint & safety hygiene:** Zero `unwrap()` outside tests, zero `print!`/`dbg!`/`todo!` in app code, `unsafe_code = \"forbid\"`. Reuse global `rust-best-practices` and `rust-review` skills.");
+        rust_sec.push_str("\n- **Lint & safety hygiene:** Zero `unwrap()` outside tests, zero `print!`/`dbg!`/`todo!` in app code, `unsafe_code = \"forbid\"`, and `cargo deny check` via `deny.toml` (wired into Moon `backend` `:verify-fast`). Reuse global `rust-best-practices` and `rust-review` skills.");
+        if has_moon {
+            rust_sec.push_str("\n- **Multi-crate workspaces (`crates/*`):** Tag library crates `layer: \"library\"` + `tags: [\"shared-rust\"]` and runnable services `layer: \"application\"` + `tags: [\"backend\"]` (`.moon/tasks/rust.yml` uses `mutex: \"cargo-target\"` and auto-prefers `cargo-nextest` when installed).");
+        }
         sections.push(rust_sec);
     }
 
@@ -2338,7 +2385,7 @@ pub fn write_rendered(
     Ok(())
 }
 
-fn detect_pnpm_version(fallback: &str) -> String {
+pub(crate) fn detect_pnpm_version(fallback: &str) -> String {
     Command::new("pnpm")
         .arg("-v")
         .output()
@@ -2350,7 +2397,7 @@ fn detect_pnpm_version(fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_owned())
 }
 
-fn detect_node_major(fallback: u32) -> u32 {
+pub(crate) fn detect_node_major(fallback: u32) -> u32 {
     Command::new("node")
         .arg("-v")
         .output()
@@ -2368,7 +2415,7 @@ fn detect_node_major(fallback: u32) -> u32 {
         .unwrap_or(fallback)
 }
 
-fn detect_rust_version(fallback: &str) -> String {
+pub(crate) fn detect_rust_version(fallback: &str) -> String {
     Command::new("rustc")
         .arg("--version")
         .output()

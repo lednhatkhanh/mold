@@ -1,38 +1,47 @@
 # yaml-language-server: $schema=../cache/schemas/tasks.json
-$schema: '../cache/schemas/tasks.json'
+$schema: "../cache/schemas/tasks.json"
 
 inheritedBy:
   languages:
-    - 'rust'
+    - "rust"
 
 tasks:
   format:
-    command: 'cargo fmt --all'
+    command: "cargo fmt --all"
     options:
       cache: false
+      runFromWorkspaceRoot: true
+      mutex: "rustfmt"
 
   format-check:
-    command: 'cargo fmt --all -- --check'
+    command: "cargo fmt -- --check"
 
   lint:
-    command: 'cargo clippy --all-targets --all-features -- -D warnings'
+    command: "cargo clippy --all-targets -- -D warnings"
+    options:
+      mutex: "cargo-target"
 
   build:
-    command: 'cargo build --bins'
+    command: "cargo build"
+    options:
+      mutex: "cargo-target"
 
   test-unit:
-    command: 'cargo test --lib --bins'
+    script: "if command -v cargo-nextest >/dev/null 2>&1; then cargo nextest run --lib --bins --no-tests=pass; else cargo test --lib --bins; fi"
+    options:
+      mutex: "cargo-target"
 
   test:
-    command: 'cargo test --all-targets'
+    script: "if command -v cargo-nextest >/dev/null 2>&1; then cargo nextest run --no-tests=pass; else cargo test --all-targets; fi"
     options:
       cache: false
+      mutex: "cargo-target"
 
   verify-fast:
-    command: 'noop'
+    command: "noop"
     deps:
-      - '~:format-check'
-      - '~:lint'
-      - '~:test-unit'
+      - "~:format-check"
+      - "~:lint"
+      - "~:test-unit"
     options:
       cache: false

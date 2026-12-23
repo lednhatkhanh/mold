@@ -12,6 +12,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::cli::{HookArgs, HookEvent};
+use crate::commands::audit::discover_terraform_roots;
 use crate::paths::home_dir;
 
 #[derive(Debug, Default, Deserialize)]
@@ -177,6 +178,11 @@ fn handle_on_stop(raw: &str) -> Result<Option<String>> {
         .map(String::as_str)
         .filter(|f| has_ext(Path::new(f), JS_EXTS))
         .collect();
+    let oxfmt_files: Vec<&str> = touched
+        .iter()
+        .map(String::as_str)
+        .filter(|f| has_ext(Path::new(f), JS_EXTS) || has_ext(Path::new(f), YAML_EXTS))
+        .collect();
     let rust_files: Vec<&str> = touched
         .iter()
         .map(String::as_str)
@@ -190,18 +196,22 @@ fn handle_on_stop(raw: &str) -> Result<Option<String>> {
 
     // 1. Batch safe autofix & formatting once at turn end.
     let bin_dir = cwd.join("node_modules").join(".bin");
-    if !js_files.is_empty() && bin_dir.is_dir() {
-        let oxlint = bin_dir.join("oxlint");
-        if oxlint.is_file() {
-            let mut args = vec!["--fix", "--no-error-on-unmatched-pattern"];
-            args.extend(js_files.iter().copied());
-            let _ = run_silent(&oxlint, &args, &cwd);
+    if bin_dir.is_dir() {
+        if !js_files.is_empty() {
+            let oxlint = bin_dir.join("oxlint");
+            if oxlint.is_file() {
+                let mut args = vec!["--fix", "--no-error-on-unmatched-pattern"];
+                args.extend(js_files.iter().copied());
+                let _ = run_silent(&oxlint, &args, &cwd);
+            }
         }
-        let oxfmt = bin_dir.join("oxfmt");
-        if oxfmt.is_file() {
-            let mut args = vec!["--no-error-on-unmatched-pattern"];
-            args.extend(js_files.iter().copied());
-            let _ = run_silent(&oxfmt, &args, &cwd);
+        if !oxfmt_files.is_empty() {
+            let oxfmt = bin_dir.join("oxfmt");
+            if oxfmt.is_file() {
+                let mut args = vec!["--no-error-on-unmatched-pattern"];
+                args.extend(oxfmt_files.iter().copied());
+                let _ = run_silent(&oxfmt, &args, &cwd);
+            }
         }
     }
 
@@ -209,9 +219,11 @@ fn handle_on_stop(raw: &str) -> Result<Option<String>> {
         let _ = run_silent(Path::new("cargo"), &["fmt", "--all"], &cwd);
     }
 
-    let tf_dir = cwd.join("infra").join("gcp");
-    if !tf_files.is_empty() && tf_dir.is_dir() {
-        let _ = run_silent(Path::new("terraform"), &["fmt", "-recursive"], &tf_dir);
+    let tf_roots = discover_terraform_roots(&cwd);
+    if !tf_files.is_empty() {
+        for tf_dir in &tf_roots {
+            let _ = run_silent(Path::new("terraform"), &["fmt", "-recursive"], tf_dir);
+        }
     }
 
     // 2. Run the stack-appropriate fast verification gate.
@@ -251,16 +263,18 @@ fn handle_on_stop(raw: &str) -> Result<Option<String>> {
                 })
                 .or_else(|| run_gate(Path::new("cargo"), &["test", "--lib", "--bins"], &cwd)),
         )
-    } else if tf_dir.join("terraform.tf").is_file() && !tf_files.is_empty() {
+    } else if !tf_files.is_empty()
+        && let Some(tf_dir) = tf_roots.first()
+    {
         (
             "terraform fmt/validate/test",
             run_gate(
                 Path::new("terraform"),
                 &["fmt", "-check", "-recursive"],
-                &tf_dir,
+                tf_dir,
             )
-            .or_else(|| run_gate(Path::new("terraform"), &["validate"], &tf_dir))
-            .or_else(|| run_gate(Path::new("terraform"), &["test"], &tf_dir)),
+            .or_else(|| run_gate(Path::new("terraform"), &["validate"], tf_dir))
+            .or_else(|| run_gate(Path::new("terraform"), &["test"], tf_dir)),
         )
     } else {
         ("verify:fast", None)

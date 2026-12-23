@@ -12,6 +12,7 @@ async fn main() -> anyhow::Result<()> {
     match cli.command {
         Command::Scaffold(args) | Command::Init(args) => commands::scaffold::run(&mold_root, &args),
         Command::Add(args) => commands::add::run(&mold_root, &args),
+        Command::Upgrade(args) => commands::upgrade::run(&mold_root, &args),
         Command::Audit(args) => commands::audit::run(&args),
         Command::CheckSkills(args) => commands::check_skills::run(&args),
         Command::CheckUpstream(args) => commands::check_upstream::run(&mold_root, &args).await,

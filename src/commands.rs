@@ -7,3 +7,4 @@ pub mod check_upstream;
 pub mod hook;
 pub mod scaffold;
 pub mod smoke_test;
+pub mod upgrade;

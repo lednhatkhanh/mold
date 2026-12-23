@@ -213,6 +213,7 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
                         &mut written,
                         &mut skipped,
                     )?;
+                    ensure_knip_root_ignore_binary(&root, "terraform")?;
                 }
             }
         }
@@ -401,5 +402,33 @@ fn add_package_scripts(app_root: &Path, entries: &[(&str, &str)]) -> Result<()> 
         &pkg_path,
         format!("{}\n", serde_json::to_string_pretty(&pkg)?),
     )?;
+    Ok(())
+}
+
+fn ensure_knip_root_ignore_binary(root: &Path, binary: &str) -> Result<()> {
+    let knip_path = root.join("knip.json");
+    if !knip_path.is_file() {
+        return Ok(());
+    }
+    let Ok(mut knip) = serde_json::from_str::<Value>(&fs::read_to_string(&knip_path)?) else {
+        return Ok(());
+    };
+    let Some(root_ws) = knip
+        .get_mut("workspaces")
+        .and_then(|w| w.get_mut("."))
+        .and_then(Value::as_object_mut)
+    else {
+        return Ok(());
+    };
+    let bins = root_ws.entry("ignoreBinaries").or_insert_with(|| json!([]));
+    if let Some(arr) = bins.as_array_mut()
+        && !arr.iter().any(|v| v.as_str() == Some(binary))
+    {
+        arr.push(json!(binary));
+        fs::write(
+            &knip_path,
+            format!("{}\n", serde_json::to_string_pretty(&knip)?),
+        )?;
+    }
     Ok(())
 }

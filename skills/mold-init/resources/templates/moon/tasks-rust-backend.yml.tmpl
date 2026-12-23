@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../cache/schemas/tasks.json
+$schema: "../cache/schemas/tasks.json"
+
+inheritedBy:
+  tags:
+    - "backend"
+  languages:
+    - "rust"
+
+tasks:
+  deny:
+    command: "cargo deny check"
+    inputs:
+      - "/Cargo.toml"
+      - "/Cargo.lock"
+      - "/deny.toml"
+      - "/crates/**/Cargo.toml"
+      - "/services/**/Cargo.toml"
+    options:
+      runFromWorkspaceRoot: true
+      mutex: "cargo-deny"
+
+  verify-fast:
+    deps:
+      - "~:deny"
