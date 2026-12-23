@@ -305,7 +305,7 @@ pub async fn run(mold_root: &Path, args: &CheckUpstreamArgs) -> Result<()> {
         .and_then(|raw| serde_json::from_str(&raw).ok());
 
     let client = Client::builder()
-        .user_agent("mold-upstream-checker/2.1")
+        .user_agent("mold-upstream-checker/2.2")
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .build()?;
 

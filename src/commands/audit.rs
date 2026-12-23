@@ -22,7 +22,7 @@ const AGENTS_MD_MAX_BYTES: usize = 24_000;
 pub enum AuditSeverity {
     /// Must be fixed (security, boundary, or compatibility bug).
     Critical,
-    /// Strongly recommended Mold v2.1 standard.
+    /// Strongly recommended Mold v2.2 standard.
     Recommended,
     /// Cleanliness / hygiene improvement.
     Hygiene,
@@ -210,7 +210,7 @@ pub fn audit_project(project_path: &Path) -> AuditReport {
                 severity: AuditSeverity::Hygiene,
                 category: "harness".to_owned(),
                 message: format!(
-                    "Non-Antigravity agent artifact `{stray}` detected. Mold v2.1 is Antigravity-only; remove unless intentionally needed."
+                    "Non-Antigravity agent artifact `{stray}` detected. Mold v2.2 is Antigravity-only; remove unless intentionally needed."
                 ),
                 file: Some((*stray).to_owned()),
             });
@@ -1226,7 +1226,7 @@ fn rel_str(base: &Path, path: &Path) -> String {
 
 fn format_markdown(report: &AuditReport) -> String {
     let mut lines = vec![
-        "# Mold v2.1 Automated Audit Report".to_owned(),
+        "# Mold v2.2 Automated Audit Report".to_owned(),
         String::new(),
         format!("- **Project:** `{}`", report.project_root),
         format!(
@@ -1262,7 +1262,7 @@ fn format_markdown(report: &AuditReport) -> String {
     }
 
     if report.findings.is_empty() {
-        lines.push("All automated Mold v2.1 checks passed with zero findings.".to_owned());
+        lines.push("All automated Mold v2.2 checks passed with zero findings.".to_owned());
     }
 
     lines.join("\n")

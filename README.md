@@ -2,7 +2,7 @@
 
 **Stop re-explaining your stack — or typing scaffold flags — to Antigravity.**
 
-Mold is an **Antigravity-only** polyglot plugin (v2.1) powered by a **100% native Rust CLI** (`bin/mold`, zero Node.js/npm required to run Mold itself) that deterministically scaffolds, promotes, audits, and refreshes:
+Mold is an **Antigravity-only** polyglot plugin (v2.2) powered by a **100% native Rust CLI** (`bin/mold`, zero Node.js/npm required to run Mold itself) that deterministically scaffolds, promotes, upgrades, audits, and refreshes:
 - **Standalone Next.js (App Router + TypeScript)** repos (zero Rust, zero Moon, zero Terraform; `es-toolkit` & `foxact` always core; agent-decided `nuqs`, Drizzle, Better Auth, TanStack Query)
 - **Standalone Rust backend** repos (`axum`, `tokio`, `utoipa` + Scalar, `jiff`, `bon`, Edition `2024`, named module layout banning `mod.rs` — **100% Node-free including Antigravity hooks**, with agent-decided opt-in `sqlx` Postgres + `jiff-sqlx` + Testcontainers and `moka` cache)
 - **Moon (`titon.dev/moon`) polyglot monorepos** combining Next.js, Rust, and optional GCP Terraform (**Turborepo dropped completely**)
@@ -27,7 +27,7 @@ Then just talk to Antigravity in plain English — you never need to type CLI fl
 
 ---
 
-## Modular Stack Matrix (v2.1)
+## Modular Stack Matrix (v2.2)
 
 | Layer | Core (Always Included) | Agent-Decided Opt-Ins (`mold add ...`) |
 |---|---|---|
@@ -61,7 +61,8 @@ Antigravity runs these for you automatically; you can also invoke them directly 
 ./bin/mold check-skills                   # Scan Antigravity ~/.gemini/config/ skills & flag duplicates
 ./bin/mold check-upstream                 # Check Node LTS, npm, Moon, Rust + crates.io, Terraform, docs, skillRepos
 ./bin/mold check-upstream --write-baseline
-./bin/mold audit --project <dir>          # Auto-detecting Mold v2.1 auditor (<20ms)
+./bin/mold audit --project <dir>          # Auto-detecting Mold v2.2 auditor (<20ms)
+./bin/mold upgrade --target <dir>         # Non-destructively sync hooks, Moon tasks & toolchains
 ./bin/mold add <capability> --target <dir> # Promote nuqs, drizzle, auth, query, rust-db, rust-cache, terraform
 ./bin/mold smoke-test                     # End-to-end verification across all 4 matrices
 ```
