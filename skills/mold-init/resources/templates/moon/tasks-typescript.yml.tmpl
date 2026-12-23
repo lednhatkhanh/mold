@@ -1,51 +1,51 @@
 # yaml-language-server: $schema=../cache/schemas/tasks.json
-$schema: '../cache/schemas/tasks.json'
+$schema: "../cache/schemas/tasks.json"
 
 inheritedBy:
   languages:
-    - 'typescript'
+    - "typescript"
 
 tasks:
   format:
-    command: 'oxfmt'
+    command: "oxfmt"
     options:
       cache: false
       runFromWorkspaceRoot: true
 
   format-check:
-    command: 'oxfmt --check'
+    command: "oxfmt --check"
     options:
       runFromWorkspaceRoot: true
 
   typecheck:
-    command: 'tsc --noEmit'
+    command: "tsc --noEmit"
     deps:
-      - '^:build'
+      - "^:build"
 
   lint:
-    command: 'oxlint --type-aware --deny-warnings --format=agent'
+    command: "oxlint --type-aware --deny-warnings --format=agent"
     options:
       runFromWorkspaceRoot: true
 
   knip:
-    command: 'knip'
+    command: "knip"
     options:
       runFromWorkspaceRoot: true
 
   test:
-    command: 'vitest run --passWithNoTests'
+    command: "vitest run --passWithNoTests"
 
   test-changed:
-    script: 'git rev-parse --verify HEAD >/dev/null 2>&1 && vitest run --changed --passWithNoTests || vitest run --passWithNoTests'
+    script: "git rev-parse --verify HEAD >/dev/null 2>&1 && vitest run --changed --passWithNoTests || vitest run --passWithNoTests"
     options:
       cache: false
 
   verify-fast:
-    command: 'noop'
+    command: "noop"
     deps:
-      - '~:format-check'
-      - '~:typecheck'
-      - '~:lint'
-      - '~:test-changed'
+      - "~:format-check"
+      - "~:typecheck"
+      - "~:lint"
+      - "~:test-changed"
     options:
       cache: false

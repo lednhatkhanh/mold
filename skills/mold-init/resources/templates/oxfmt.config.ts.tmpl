@@ -1,7 +1,19 @@
 import { defineConfig } from "oxfmt";
 
 export default defineConfig({
-  ignorePatterns: [".next/**", "out/**", "dist/**", "coverage/**", "playwright-report/**", "test-results/**", ".agents/skills/**"],
+  ignorePatterns: [
+    "**/.next/**",
+    "**/out/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/next-env.d.ts",
+    "**/playwright-report/**",
+    "**/test-results/**",
+    ".agents/skills/**",
+    "target/**",
+    "pnpm-lock.yaml",
+    "Cargo.lock",
+  ],
   sortImports: {
     order: "asc",
     ignoreCase: true,

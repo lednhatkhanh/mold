@@ -26,6 +26,9 @@ pub enum Command {
     Scaffold(ScaffoldArgs),
     /// Incrementally add an opt-in capability to an existing Mold project.
     Add(AddArgs),
+    /// Non-destructively sync harness, Moon tasks, and toolchains in an existing repo.
+    #[command(visible_alias = "sync-harness")]
+    Upgrade(UpgradeArgs),
     /// Audit an existing repository against Mold standards.
     Audit(AuditArgs),
     /// Scan Antigravity global and project skills for duplicates or overlaps.
@@ -157,6 +160,26 @@ pub struct AddArgs {
     /// Run `pnpm install` / skill install commands automatically.
     #[arg(long)]
     pub install: bool,
+}
+
+/// Arguments for `mold upgrade` (`mold sync-harness`).
+#[derive(Debug, Clone, Args)]
+pub struct UpgradeArgs {
+    /// Target project directory to upgrade.
+    #[arg(long, default_value = ".")]
+    pub target: PathBuf,
+
+    /// Preview planned changes without writing or deleting any files.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Also update existing `pnpm-workspace.yaml` catalog versions from `baseline.json`.
+    #[arg(long)]
+    pub catalog: bool,
+
+    /// Remove legacy Mold v1.x `.agents/hooks/*.{ts,js,mjs,cjs}` files.
+    #[arg(long)]
+    pub cleanup_legacy: bool,
 }
 
 /// Arguments for `mold audit`.

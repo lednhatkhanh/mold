@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use anyhow::Result;
 use regex::Regex;
@@ -229,22 +230,56 @@ pub fn audit_project(project_path: &Path) -> AuditReport {
     } else {
         None
     };
-    let tf_root = if project_root.join("infra/gcp/terraform.tf").is_file() {
-        Some(project_root.join("infra/gcp"))
-    } else if project_root.join("terraform.tf").is_file() {
-        Some(project_root.clone())
-    } else {
-        None
-    };
+    let tf_roots = discover_terraform_roots(&project_root);
 
     // 1b. Legacy Turborepo migration check
     if has_legacy_turbo {
         findings.push(AuditFinding {
             severity: AuditSeverity::Recommended,
             category: "monorepo".to_owned(),
-            message: "Legacy turbo.json detected. Mold standardizes monorepos on Moon (titon.dev/moon). Migrate with `moon init && moon extension add migrate-turborepo && moon ext migrate-turborepo -- --cleanup`.".to_owned(),
+            message: "Legacy turbo.json detected. Mold standardizes monorepos on Moon (moonrepo.dev). Migrate with `pnpm add -D -w @moonrepo/cli && pnpm exec moon init && pnpm exec moon extension add migrate-turborepo && pnpm exec moon ext migrate-turborepo -- --cleanup` (or install `moon` via `proto`).".to_owned(),
             file: Some("turbo.json".to_owned()),
         });
+    } else {
+        audit_stale_turbo_refs(&project_root, &mut findings);
+    }
+
+    // 1b2. Legacy Turborepo skills & Moon debug-task skill check
+    for proj_skill in &skills.project_skills {
+        if proj_skill.name == "turborepo" {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Hygiene,
+                category: "skills".to_owned(),
+                message: "Legacy Turborepo skill detected. Remove `.agents/skills/turborepo` after migrating to Moon.".to_owned(),
+                file: Some(rel_str(&project_root, Path::new(&proj_skill.path))),
+            });
+        } else if proj_skill.name == "add" {
+            let skill_md = Path::new(&proj_skill.path).join("SKILL.md");
+            if fs::read_to_string(&skill_md).is_ok_and(|c| {
+                let lower = c.to_ascii_lowercase();
+                lower.contains("turbo") || lower.contains("skills add")
+            }) {
+                findings.push(AuditFinding {
+                    severity: AuditSeverity::Hygiene,
+                    category: "skills".to_owned(),
+                    message: "Legacy v1.x `add` skill detected. Remove `.agents/skills/add` unless intentionally maintained.".to_owned(),
+                    file: Some(rel_str(&project_root, Path::new(&proj_skill.path))),
+                });
+            }
+        }
+    }
+
+    if has_moon {
+        let has_debug_task = skills.global_skills.iter().any(|s| s.name == "debug-task")
+            || skills.project_skills.iter().any(|s| s.name == "debug-task");
+        if !has_debug_task {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Recommended,
+                category: "skills".to_owned(),
+                message: "Moon workspace is missing the `debug-task` skill. Install with `pnpm dlx skills add moonrepo/moon --skill debug-task -a antigravity -p -y`.".to_owned(),
+                file: None,
+            });
+        }
     }
 
     // 1c. Moon checks
@@ -275,14 +310,7 @@ pub fn audit_project(project_path: &Path) -> AuditReport {
         }
     }
 
-    if !project_root.join(".agents/hooks.json").is_file() {
-        findings.push(AuditFinding {
-            severity: AuditSeverity::Recommended,
-            category: "harness".to_owned(),
-            message: "Missing .agents/hooks.json.".to_owned(),
-            file: None,
-        });
-    }
+    audit_hooks(&project_root, &mut findings);
 
     // 2. Next.js / TypeScript checks
     if has_js {
@@ -295,8 +323,8 @@ pub fn audit_project(project_path: &Path) -> AuditReport {
     }
 
     // 4. GCP Terraform checks
-    if let Some(t_root) = tf_root {
-        audit_terraform(&project_root, &t_root, &mut findings);
+    for t_root in &tf_roots {
+        audit_terraform(&project_root, t_root, &mut findings);
     }
 
     let counts = AuditCounts {
@@ -318,6 +346,121 @@ pub fn audit_project(project_path: &Path) -> AuditReport {
         project_root: project_root.display().to_string(),
         counts,
         findings,
+    }
+}
+
+/// Discovers Terraform root directories (`infra/gcp`, `infra/*`, `terraform`, or `.`).
+#[must_use]
+pub(crate) fn discover_terraform_roots(project_root: &Path) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let candidates = [
+        project_root.join("infra/gcp"),
+        project_root.join("terraform"),
+    ];
+    for dir in candidates {
+        if (dir.join("terraform.tf").is_file() || dir.join("main.tf").is_file())
+            && !roots.contains(&dir)
+        {
+            roots.push(dir);
+        }
+    }
+    let infra_dir = project_root.join("infra");
+    if let Ok(entries) = fs::read_dir(&infra_dir) {
+        let mut subdirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir() && p.join("terraform.tf").is_file())
+            .collect();
+        subdirs.sort();
+        for dir in subdirs {
+            if !roots.contains(&dir) {
+                roots.push(dir);
+            }
+        }
+    }
+    if project_root.join("terraform.tf").is_file() && !roots.contains(&project_root.to_path_buf()) {
+        roots.push(project_root.to_path_buf());
+    }
+    roots
+}
+
+fn audit_hooks(project_root: &Path, findings: &mut Vec<AuditFinding>) {
+    let hooks_json = project_root.join(".agents/hooks.json");
+    match fs::read_to_string(&hooks_json) {
+        Err(_) => findings.push(AuditFinding {
+            severity: AuditSeverity::Recommended,
+            category: "harness".to_owned(),
+            message: "Missing .agents/hooks.json. Run `mold upgrade` to install native Rust hooks."
+                .to_owned(),
+            file: None,
+        }),
+        Ok(raw) => {
+            if raw.contains("hooks/post-edit")
+                || raw.contains("hooks/on-stop")
+                || raw.contains("node ./hooks/")
+            {
+                findings.push(AuditFinding {
+                    severity: AuditSeverity::Recommended,
+                    category: "harness".to_owned(),
+                    message: "Legacy Node.js hook commands detected in .agents/hooks.json. Migrate to native Rust hooks (`mold hook post-edit` / `mold hook on-stop`) via `mold upgrade --cleanup-legacy`.".to_owned(),
+                    file: Some(".agents/hooks.json".to_owned()),
+                });
+            } else if !raw.contains("mold hook post-edit") || !raw.contains("mold hook on-stop") {
+                findings.push(AuditFinding {
+                    severity: AuditSeverity::Recommended,
+                    category: "harness".to_owned(),
+                    message: ".agents/hooks.json does not invoke native `mold hook post-edit` and `mold hook on-stop`. Run `mold upgrade` to sync hooks.".to_owned(),
+                    file: Some(".agents/hooks.json".to_owned()),
+                });
+            }
+        }
+    }
+
+    let legacy_hooks_dir = project_root.join(".agents/hooks");
+    if let Ok(entries) = fs::read_dir(&legacy_hooks_dir) {
+        let mut legacy_files: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| matches!(e, "ts" | "js" | "mjs" | "cjs"))
+            })
+            .collect();
+        legacy_files.sort();
+        for file in legacy_files {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Hygiene,
+                category: "harness".to_owned(),
+                message: "Legacy Mold v1.x Node hook script detected. Remove it after migrating .agents/hooks.json to native `mold hook` (or run `mold upgrade --cleanup-legacy`).".to_owned(),
+                file: Some(rel_str(project_root, &file)),
+            });
+        }
+    }
+}
+
+fn audit_stale_turbo_refs(project_root: &Path, findings: &mut Vec<AuditFinding>) {
+    for rel in [
+        ".gitignore",
+        ".dockerignore",
+        ".oxlintrc.json",
+        "oxfmt.config.ts",
+        "knip.json",
+    ] {
+        let path = project_root.join(rel);
+        if let Ok(raw) = fs::read_to_string(&path)
+            && (raw.contains(".turbo") || raw.contains("TURBO_"))
+        {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Hygiene,
+                category: "monorepo".to_owned(),
+                message: format!(
+                    "Stale Turborepo (`.turbo` / `TURBO_`) reference left in `{rel}`. Remove it now that Turborepo is not in use."
+                ),
+                file: Some(rel.to_owned()),
+            });
+        }
     }
 }
 
@@ -789,22 +932,94 @@ fn audit_nextjs(project_root: &Path, findings: &mut Vec<AuditFinding>) {
 
 fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut Vec<AuditFinding>) {
     let root_cargo_path = project_root.join("Cargo.toml");
-    let crate_cargo_path = rust_root.join("Cargo.toml");
     let root_cargo = fs::read_to_string(&root_cargo_path).unwrap_or_default();
-    let crate_cargo = fs::read_to_string(&crate_cargo_path).unwrap_or_default();
-    let combined = format!("{root_cargo}\n{crate_cargo}");
 
-    if let Ok(re) = Regex::new(r#"edition\s*=\s*"2024""#)
-        && !re.is_match(&crate_cargo)
+    let member_dirs = resolve_cargo_workspace_members(project_root, rust_root, &root_cargo);
+    let workspace_has_2024 = root_cargo
+        .parse::<toml::Value>()
+        .ok()
+        .and_then(|v| {
+            v.get("workspace")?
+                .get("package")?
+                .get("edition")?
+                .as_str()
+                .map(|s| s == "2024")
+        })
+        .unwrap_or(false);
+
+    let mut combined = root_cargo.clone();
+    let edition_re = Regex::new(r#"edition\s*=\s*"2024""#).ok();
+    let edition_ws_re = Regex::new(r"edition\.workspace\s*=\s*true").ok();
+    let chrono_re = Regex::new(r"(?m)^\s*chrono\s*=|\[(?:workspace\.)?dependencies\.chrono\]").ok();
+
+    if chrono_re
+        .as_ref()
+        .is_some_and(|re| re.is_match(&root_cargo))
     {
         findings.push(AuditFinding {
-            severity: AuditSeverity::Recommended,
+            severity: AuditSeverity::Critical,
             category: "rust".to_owned(),
-            message: r#"Rust crate should use the latest stable edition (`edition = "2024"`)."#
+            message: "Disallowed crate `chrono` detected. Use `jiff` (and `jiff-sqlx`) instead."
                 .to_owned(),
-            file: Some(rel_str(project_root, &crate_cargo_path)),
+            file: Some(rel_str(project_root, &root_cargo_path)),
         });
     }
+
+    for member_dir in &member_dirs {
+        let member_cargo_path = member_dir.join("Cargo.toml");
+        let member_cargo = fs::read_to_string(&member_cargo_path).unwrap_or_default();
+        combined.push('\n');
+        combined.push_str(&member_cargo);
+
+        let has_edition_2024 = edition_re
+            .as_ref()
+            .is_some_and(|re| re.is_match(&member_cargo))
+            || (workspace_has_2024
+                && edition_ws_re
+                    .as_ref()
+                    .is_some_and(|re| re.is_match(&member_cargo)));
+        if !has_edition_2024 {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Recommended,
+                category: "rust".to_owned(),
+                message: r#"Rust crate should use the latest stable edition (`edition = "2024"`)."#
+                    .to_owned(),
+                file: Some(rel_str(project_root, &member_cargo_path)),
+            });
+        }
+
+        if member_cargo_path != root_cargo_path
+            && chrono_re
+                .as_ref()
+                .is_some_and(|re| re.is_match(&member_cargo))
+        {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Critical,
+                category: "rust".to_owned(),
+                message:
+                    "Disallowed crate `chrono` detected. Use `jiff` (and `jiff-sqlx`) instead."
+                        .to_owned(),
+                file: Some(rel_str(project_root, &member_cargo_path)),
+            });
+        }
+
+        let rust_src = member_dir.join("src");
+        if rust_src.is_dir() {
+            for file in walk_files(&rust_src) {
+                if file.file_name().and_then(|n| n.to_str()) == Some("mod.rs") {
+                    findings.push(AuditFinding {
+                        severity: AuditSeverity::Critical,
+                        category: "rust".to_owned(),
+                        message:
+                            "Found `mod.rs` file. Mold enforces named module layout (`foo.rs` + `foo/bar.rs`)."
+                                .to_owned(),
+                        file: Some(rel_str(project_root, &file)),
+                    });
+                }
+            }
+        }
+    }
+
     if let Ok(re) = Regex::new(r#"mod_module_files\s*=\s*"deny""#)
         && !re.is_match(&combined)
     {
@@ -813,17 +1028,6 @@ fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut Vec<AuditFin
             category: "rust".to_owned(),
             message: r#"Configure `mod_module_files = "deny"` under `[lints.clippy]` (or `[workspace.lints.clippy]`) to enforce named module files."#.to_owned(),
             file: Some(rel_str(project_root, &root_cargo_path)),
-        });
-    }
-    if let Ok(re) = Regex::new(r"(?m)^\s*chrono\s*=")
-        && re.is_match(&crate_cargo)
-    {
-        findings.push(AuditFinding {
-            severity: AuditSeverity::Critical,
-            category: "rust".to_owned(),
-            message: "Disallowed crate `chrono` detected. Use `jiff` (and `jiff-sqlx`) instead."
-                .to_owned(),
-            file: Some(rel_str(project_root, &crate_cargo_path)),
         });
     }
     if !project_root.join("rust-toolchain.toml").is_file() {
@@ -842,22 +1046,48 @@ fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut Vec<AuditFin
             file: None,
         });
     }
+}
 
-    let rust_src = rust_root.join("src");
-    if rust_src.is_dir() {
-        for file in walk_files(&rust_src) {
-            if file.file_name().and_then(|n| n.to_str()) == Some("mod.rs") {
-                findings.push(AuditFinding {
-                    severity: AuditSeverity::Critical,
-                    category: "rust".to_owned(),
-                    message:
-                        "Found `mod.rs` file. Mold enforces named module layout (`foo.rs` + `foo/bar.rs`)."
-                            .to_owned(),
-                    file: Some(rel_str(project_root, &file)),
-                });
+fn resolve_cargo_workspace_members(
+    project_root: &Path,
+    rust_root: &Path,
+    root_cargo: &str,
+) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Ok(parsed) = root_cargo.parse::<toml::Value>()
+        && let Some(members) = parsed
+            .get("workspace")
+            .and_then(|w| w.get("members"))
+            .and_then(toml::Value::as_array)
+    {
+        for entry in members.iter().filter_map(toml::Value::as_str) {
+            if let Some(prefix) = entry.strip_suffix("/*") {
+                let parent = project_root.join(prefix);
+                if let Ok(read_dir) = fs::read_dir(&parent) {
+                    let mut matched: Vec<PathBuf> = read_dir
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.is_dir() && p.join("Cargo.toml").is_file())
+                        .collect();
+                    matched.sort();
+                    for m in matched {
+                        if !dirs.contains(&m) {
+                            dirs.push(m);
+                        }
+                    }
+                }
+            } else {
+                let candidate = project_root.join(entry);
+                if candidate.join("Cargo.toml").is_file() && !dirs.contains(&candidate) {
+                    dirs.push(candidate);
+                }
             }
         }
     }
+    if dirs.is_empty() && rust_root.join("Cargo.toml").is_file() {
+        dirs.push(rust_root.to_path_buf());
+    }
+    dirs
 }
 
 fn audit_terraform(project_root: &Path, tf_root: &Path, findings: &mut Vec<AuditFinding>) {
@@ -903,15 +1133,54 @@ fn audit_terraform(project_root: &Path, tf_root: &Path, findings: &mut Vec<Audit
         });
     }
 
-    if tf_root.join("terraform.tfstate").is_file() || tf_root.join("terraform.tfvars").is_file() {
-        findings.push(AuditFinding {
-            severity: AuditSeverity::Critical,
-            category: "terraform".to_owned(),
-            message:
-                "Never commit terraform.tfstate or terraform.tfvars (commit terraform.tfvars.example instead)."
-                    .to_owned(),
-            file: Some(rel_str(project_root, tf_root)),
-        });
+    for sensitive in ["terraform.tfstate", "terraform.tfvars"] {
+        let sensitive_path = tf_root.join(sensitive);
+        if sensitive_path.is_file() && is_file_committed_or_unignored(project_root, &sensitive_path)
+        {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Critical,
+                category: "terraform".to_owned(),
+                message:
+                    "Never commit terraform.tfstate or terraform.tfvars (ensure they are gitignored and commit terraform.tfvars.example instead)."
+                        .to_owned(),
+                file: Some(rel_str(project_root, &sensitive_path)),
+            });
+        }
+    }
+}
+
+fn is_file_committed_or_unignored(project_root: &Path, path: &Path) -> bool {
+    let rel = rel_str(project_root, path);
+    if project_root.join(".git").exists() {
+        let tracked = Command::new("git")
+            .args(["ls-files", "--error-unmatch", &rel])
+            .current_dir(project_root)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if tracked {
+            return true;
+        }
+        let ignored = Command::new("git")
+            .args(["check-ignore", "-q", &rel])
+            .current_dir(project_root)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        return !ignored;
+    }
+
+    // Outside a Git repo, treat as safe only if root .gitignore explicitly covers the pattern.
+    let gitignore = fs::read_to_string(project_root.join(".gitignore")).unwrap_or_default();
+    let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if filename.ends_with(".tfstate") {
+        !(gitignore.contains("*.tfstate") || gitignore.contains("terraform.tfstate"))
+    } else if filename.ends_with(".tfvars") {
+        !(gitignore.contains("*.tfvars") || gitignore.contains("terraform.tfvars"))
+    } else {
+        true
     }
 }
 
@@ -997,4 +1266,115 @@ fn format_markdown(report: &AuditReport) -> String {
     }
 
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn detects_v1_migration_remnants_and_crates_workspace_issues() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        // Moon workspace + missing debug-task + legacy turborepo skill
+        fs::create_dir_all(root.join(".moon")).expect("moon dir");
+        fs::write(root.join(".moon/workspace.yml"), "projects:\n  globs: []\n").expect("ws");
+        fs::write(
+            root.join(".moon/toolchains.yml"),
+            "node:\n  version: \"26\"\n",
+        )
+        .expect("tc");
+        fs::create_dir_all(root.join(".agents/skills/turborepo")).expect("turbo skill");
+        fs::write(
+            root.join(".agents/skills/turborepo/SKILL.md"),
+            "---\nname: turborepo\n---\n",
+        )
+        .expect("turbo skill md");
+
+        // Legacy Node hooks
+        fs::create_dir_all(root.join(".agents/hooks")).expect("hooks dir");
+        fs::write(
+            root.join(".agents/hooks.json"),
+            r#"{"PostToolUse":[{"command":"node ./hooks/post-edit.ts"}]}"#,
+        )
+        .expect("hooks.json");
+        fs::write(root.join(".agents/hooks/on-stop.ts"), "export {};\n").expect("on-stop");
+
+        // Stale .turbo reference in .oxlintrc.json
+        fs::write(
+            root.join(".oxlintrc.json"),
+            r#"{"ignorePatterns": ["**/.turbo/**"]}"#,
+        )
+        .expect("oxlint");
+
+        // Multi-crate Rust workspace with mod.rs inside crates/core/src/
+        fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/*\"]\n[workspace.package]\nedition = \"2024\"\n[workspace.lints.clippy]\nmod_module_files = \"deny\"\n",
+        )
+        .expect("root cargo");
+        fs::create_dir_all(root.join("crates/core/src/bad")).expect("core src");
+        fs::write(
+            root.join("crates/core/Cargo.toml"),
+            "[package]\nname = \"core\"\nedition.workspace = true\n[dependencies]\nchrono = \"0.4\"\n",
+        )
+        .expect("core cargo");
+        fs::write(root.join("crates/core/src/bad/mod.rs"), "").expect("mod.rs");
+
+        // Terraform in terraform/ with gitignored terraform.tfvars
+        fs::write(root.join(".gitignore"), "*.tfvars\n*.tfstate\n").expect("gitignore");
+        fs::create_dir_all(root.join("terraform")).expect("tf dir");
+        fs::write(root.join("terraform/terraform.tf"), "terraform {}\n").expect("tf");
+        fs::write(root.join("terraform/terraform.tfvars"), "secret = \"x\"\n").expect("tfvars");
+
+        let report = audit_project(root);
+        let msgs: Vec<&str> = report.findings.iter().map(|f| f.message.as_str()).collect();
+
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Legacy Node.js hook commands")),
+            "expected legacy hooks.json finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Legacy Mold v1.x Node hook script")),
+            "expected legacy .agents/hooks/on-stop.ts finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("Legacy Turborepo skill")),
+            "expected legacy turborepo skill finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("debug-task")),
+            "expected missing debug-task skill finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("Stale Turborepo")),
+            "expected stale .turbo finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("Found `mod.rs`")),
+            "expected crates/core mod.rs finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("Disallowed crate `chrono`")),
+            "expected crates/core chrono finding, got: {msgs:?}"
+        );
+        assert!(
+            !msgs.iter().any(|m| m.contains("edition = \"2024\"")),
+            "edition.workspace = true with workspace.package.edition = 2024 should pass, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("scripts/setup.sh")),
+            "expected terraform/ auto-detection to run audit_terraform, got: {msgs:?}"
+        );
+        assert!(
+            !msgs
+                .iter()
+                .any(|m| m.contains("Never commit terraform.tfstate")),
+            "gitignored terraform.tfvars must not false-positive, got: {msgs:?}"
+        );
+    }
 }

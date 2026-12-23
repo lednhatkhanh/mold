@@ -37,8 +37,7 @@ This document tracks planned stacks, capabilities, and Antigravity-native workfl
   - Export OpenAPI JSON from Rust (`utoipa`) or Go at build/test time (no live DB required) and generate typed TypeScript clients/schemas consumed by `apps/web` inside Moon monorepos.
 - **Opt-In Local Dev Compose (`mold add compose`):**
   - Generate `compose.yaml` (ephemeral Postgres + Valkey/Redis with healthchecks) aligned with global `docker-compose-patterns` whenever `--rust-db`, `--drizzle`, or Redis is active.
-- **Automated Repo Upgrades (`mold upgrade`):**
-  - Conversational *"Upgrade this project to latest Mold"* workflow that diffs and updates `.oxlintrc.json`, `tsconfig.json`, `.moon/tasks/*.yml`, `.agents/hooks.json`, and `pnpm-workspace.yaml` catalog versions cleanly.
+- **Automated Repo Upgrades (`mold upgrade` / `mold sync-harness`):** *(Shipped in v2.2.0 — non-destructive `.agents/hooks.json`, `.prototools`, `.moon/toolchains.yml`, `.moon/tasks/*.yml`, `--cleanup-legacy`, and `--catalog` sync with `--dry-run`.)*
 
 ---
 

@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.2.0] — 2026-12-24
+
+### Added
+- **Non-destructive harness upgrader (`mold upgrade` / alias `mold sync-harness`):**
+  - Auto-detects repository topology (`single` vs. Moon `monorepo`), active stacks (`nextjs`, `rust`, `terraform`), and custom paths without ever touching application source code or `AGENTS.md`.
+  - Syncs `.agents/hooks.json`, `.prototools`, `.moon/toolchains.yml`, and active `.moon/tasks/*.yml` templates cleanly, with `--dry-run` preview, `--cleanup-legacy` removal of v1.x `.agents/hooks/*.{ts,js,mjs,cjs}` files, and opt-in `--catalog` version bumps in `pnpm-workspace.yaml`.
+- **Workspace-once `cargo deny check` in Moon (`.moon/tasks/tag-backend.yml`):**
+  - Wires `cargo deny check` (`runFromWorkspaceRoot: true`, `mutex: "cargo-deny"`, manifest/lockfile-scoped `inputs`) into `backend` `:verify-fast` so `deny.toml` is enforced once per workspace rather than duplicated across `shared-rust` library crates.
+
+### Fixed
+- **Monorepo `knip.json` & `apps/web/package.json` compatibility with Moon:**
+  - `build_knip_json` now emits a Moon-compatible `"workspaces"` config (`"."` with `ignoreBinaries` for `noop`, `next`, `playwright`, `vitest`, and conditional `terraform`; `"apps/web"` with scoped `entry`, `project`, and `ignoreDependencies`) and drops the stale `"ignore": [".agents/**"]` entry.
+  - `build_app_package_json` omits root-only tool scripts (`lint`, `format`, `format:check`, `verify*`) in monorepo mode, and `mold add terraform` appends `"terraform"` to root `knip.json` `ignoreBinaries`.
+  - Scoped `toss/es-toolkit` skill installs to `--skill guide --skill migrate --skill recommend` to avoid pulling maintainer PR/issue-triage skills into consumer apps.
+- **`oxfmt`-clean Moon YAML & TOML templates:**
+  - Normalized all Moon YAML templates (`.moon/*.yml`, `.moon/tasks/*.yml`, per-project `moon.yml`), `deny.toml`, and `oxfmt.config.ts.tmpl` (`**/.next/**`, `target/**`, `pnpm-lock.yaml`, `Cargo.lock`) to pass `oxfmt --check` out of the box, and ran `pnpm exec oxfmt` automatically after `mold init --install`.
+  - Updated `mold hook on-stop` to also format touched `.yml`/`.yaml` files with `oxfmt` and auto-discover Terraform roots (`infra/gcp/`, `infra/*`, `terraform/`, `.`).
+- **Multi-crate Cargo workspace (`crates/*`) Moon ergonomics:**
+  - Updated `.moon/tasks/rust.yml` to run package-local `cargo fmt -- --check` (avoiding $N\times$ workspace scans), `cargo build` (library-crate safe instead of `--bins`), `mutex: "cargo-target"` to eliminate Cargo build-directory lock contention, and `cargo-nextest` auto-detection.
+- **`mold audit` v1.x → v2.x migration & polyglot coverage:**
+  - Detects legacy Node `.agents/hooks.json` commands (`node ./hooks/...`) and leftover `.agents/hooks/*.ts` scripts.
+  - Flags legacy `.agents/skills/turborepo` (and legacy `add` skills), missing Moon `debug-task` skill, and stale `.turbo`/`TURBO_` references in `.gitignore`, `.dockerignore`, `.oxlintrc.json`, `oxfmt.config.ts`, and `knip.json`.
+  - Auto-detects Terraform in `terraform/`, `infra/*`, and `./terraform.tf`, with git-tracking/ignore-aware `terraform.tfstate`/`terraform.tfvars` checks so properly gitignored local files do not false-positive.
+  - Traverses Cargo `[workspace].members` (`crates/*`, `services/*`) for `edition = "2024"` / `edition.workspace = true`, `chrono`, and `mod.rs`.
+  - Updated Turborepo → Moon migration hints to install `@moonrepo/cli` first (`pnpm add -D -w @moonrepo/cli && pnpm exec moon ...`).
+- **Strengthened `mold smoke-test`:**
+  - Matrix `[4/4]` now executes `oxfmt --check` on generated Moon YAML/config templates before formatting, verifies `pnpm exec knip` with Knip's Moon plugin, asserts `api:verify-fast` includes `api:deny`, and runs `moon run web:verify-fast`.
+
+---
+
 ## [2.1.0] — 2026-12-23
 
 ### Changed — 100% Native Rust Toolchain & Antigravity-Only Optimization

@@ -24,6 +24,10 @@ Scaffold or evolve a production-grade **Rust backend service** following Mold v2
 - **Agent-Decided Opt-In Capabilities:**
   - **`--rust-db` / `mold add rust-db`:** `sqlx` (`runtime-tokio`, `tls-rustls`, `postgres`, `migrate`, `macros`, `uuid`) + `jiff-sqlx` (`postgres`) + `migrations/0001_init.sql` + `testcontainers-modules` (`postgres`) integration tests. Enable automatically when the service persists/queries relational data; omit for stateless proxies, webhooks, or workers.
   - **`--rust-cache` / `mold add rust-cache`:** `moka` (`future` — `moka::future::Cache`) in `AppState`. Enable automatically for read-heavy lookups, JWKS/auth caching, or DB read-through hot paths; omit for simple CRUD or write-only pipelines.
+- **Multi-Crate Cargo Workspaces (`crates/*`) + Moon:**
+  - Tag library crates (`crates/*-core`, `crates/*-db`) with `layer: "library"` and `tags: ["shared-rust"]`, and runnable services (`crates/*-api`, `services/api`) with `layer: "application"` and `tags: ["backend"]`.
+  - `.moon/tasks/rust.yml` runs package-local `cargo fmt -- --check` (avoiding duplicate workspace-wide fmt runs), serializes `lint`/`build`/`test-unit`/`test` with `mutex: "cargo-target"` (avoiding `target/` lock contention), and auto-prefers `cargo-nextest` when installed.
+  - `.moon/tasks/tag-backend.yml` wires `cargo deny check` (`runFromWorkspaceRoot: true`, `mutex: "cargo-deny"`) into `backend` `:verify-fast` once per workspace.
 
 ## Steps
 

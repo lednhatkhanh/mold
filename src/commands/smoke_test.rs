@@ -329,17 +329,61 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
         &["task", "web:verify-fast", "--json"],
         &mono_dir,
     )?;
-    run_step(
-        "Moon resolve api:verify-fast",
-        moon_bin.to_string_lossy().as_ref(),
-        &["task", "api:verify-fast", "--json"],
-        &mono_dir,
-    )?;
+    let api_task_out = Command::new(&moon_bin)
+        .args(["task", "api:verify-fast", "--json"])
+        .current_dir(&mono_dir)
+        .output()
+        .context("running moon task api:verify-fast --json")?;
+    if !api_task_out.status.success() {
+        bail!("moon task api:verify-fast --json failed");
+    }
+    let api_task_str = String::from_utf8_lossy(&api_task_out.stdout);
+    if !api_task_str.contains("api:deny") {
+        bail!("Expected api:verify-fast to include api:deny task. Output: {api_task_str}");
+    }
     run_step(
         "Moon resolve gcp:verify-fast",
         moon_bin.to_string_lossy().as_ref(),
         &["task", "gcp:verify-fast", "--json"],
         &mono_dir,
+    )?;
+    run_step(
+        "Monorepo template format check (Moon YAML + configs must match oxfmt out-of-the-box)",
+        "pnpm",
+        &[
+            "exec",
+            "oxfmt",
+            "--check",
+            ".moon",
+            "apps/web/moon.yml",
+            "services/api/moon.yml",
+            "infra/gcp/moon.yml",
+            "oxfmt.config.ts",
+            "pnpm-workspace.yaml",
+            "lefthook.yml",
+            "deny.toml",
+        ],
+        &mono_dir,
+    )?;
+    run_step("Format monorepo with oxfmt", "pnpm", &["format"], &mono_dir)?;
+    run_step(
+        "Monorepo dead-code gate (knip with Moon plugin)",
+        "pnpm",
+        &["exec", "knip"],
+        &mono_dir,
+    )?;
+    run_step(
+        "Moon web:verify-fast execution",
+        moon_bin.to_string_lossy().as_ref(),
+        &["run", "web:verify-fast"],
+        &mono_dir,
+    )?;
+    // Stub project debug-task skill since smoke-test runs with skills: false (offline).
+    let debug_task_dir = mono_dir.join(".agents/skills/debug-task");
+    fs::create_dir_all(&debug_task_dir)?;
+    fs::write(
+        debug_task_dir.join("SKILL.md"),
+        "---\nname: debug-task\ndescription: stub\n---\n",
     )?;
     assert_clean_audit("moon-polyglot", &mono_dir)?;
 
