@@ -1,13 +1,23 @@
 {
   "nodeLtsUrl": "https://nodejs.org/dist/index.json",
+  "rustChannelUrl": "https://static.rust-lang.org/dist/channel-rust-stable.toml",
+  "terraform": {
+    "checkpointUrl": "https://checkpoint-api.hashicorp.com/v1/check/terraform",
+    "providers": [
+      {
+        "id": "hashicorp/google",
+        "url": "https://registry.terraform.io/v1/providers/hashicorp/google"
+      }
+    ]
+  },
   "packages": [
     { "name": "pnpm", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Package manager; pnpm 12.11+ supports native dependency skills" },
+    { "name": "@moonrepo/cli", "distTags": ["latest", "next"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Moon monorepo orchestrator (latest = v2 stable, next = v3)" },
     { "name": "typescript", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Keep aligned with oxlint-tsgolint" },
-    { "name": "next", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Primary framework; ships bundled docs in node_modules/next/dist/docs/" },
+    { "name": "next", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Primary TS frontend framework; ships bundled docs in node_modules/next/dist/docs/" },
     { "name": "react", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Follows Next.js" },
     { "name": "react-dom", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Follows React" },
-    { "name": "turbo", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Monorepo mode only; agentGuidance in turbo.json" },
-    { "name": "oxlint", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Primary linter (--type-aware --deny-warnings --format=agent)" },
+    { "name": "oxlint", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Primary TS linter (--type-aware --deny-warnings --format=agent)" },
     { "name": "oxlint-tsgolint", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Must match installed TypeScript minor" },
     { "name": "oxfmt", "distTags": ["latest"], "pinnedUnstable": true, "checkPnpmSkills": false, "notes": "Formatter with native sortImports and sortTailwindcss; pin exactly while beta/0.x" },
     { "name": "@shadcn/lint", "distTags": ["latest"], "pinnedUnstable": true, "checkPnpmSkills": false, "notes": "Design-system lint via oxlint jsPlugins; pin exactly while 0.x" },
@@ -20,7 +30,7 @@
     { "name": "next-safe-action", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Server Action contract; exclude safe-action-forms skill" },
     { "name": "nuqs", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "URL search param state" },
     { "name": "es-toolkit", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Use native JS/TS first; es-toolkit where native lacks it" },
-    { "name": "drizzle-orm", "distTags": ["latest", "rc"], "pinnedUnstable": true, "checkPnpmSkills": false, "notes": "Opt-in DB layer; exact-pin RC/version matching drizzle-kit" },
+    { "name": "drizzle-orm", "distTags": ["latest", "rc"], "pinnedUnstable": true, "checkPnpmSkills": false, "notes": "Opt-in TS DB layer; exact-pin RC/version matching drizzle-kit" },
     { "name": "drizzle-kit", "distTags": ["latest", "rc"], "pinnedUnstable": true, "checkPnpmSkills": true, "notes": "Ships pnpm 12 native drizzle skill; CLI + skill only (no MCP)" },
     { "name": "@tanstack/react-form", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Complex forms (direct @tanstack/react-form + #/lib/form.ts applyServerErrors)" },
     { "name": "@tanstack/react-query", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": true, "notes": "Opt-in client-interactive server data" },
@@ -29,9 +39,45 @@
     { "name": "vitest", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Unit/component/integration test runner" },
     { "name": "@playwright/test", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "E2E against next build && next start" },
     { "name": "knip", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Dead-code/unused-export/dependency gate" },
-    { "name": "lefthook", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Git hooks" }
+    { "name": "lefthook", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Git hooks for JS/TS repos" }
+  ],
+  "crates": [
+    { "name": "axum", "notes": "Primary Rust HTTP framework" },
+    { "name": "tokio", "notes": "Primary Rust async runtime" },
+    { "name": "tower", "notes": "Service abstractions + ServiceExt::oneshot testing" },
+    { "name": "tower-http", "notes": "HTTP middleware (trace, cors, timeout, request-id, compression, catch-panic)" },
+    { "name": "sqlx", "notes": "Async Postgres SQL driver + migrations (tls-rustls)" },
+    { "name": "jiff", "notes": "Temporal-inspired Rust datetime library (replaces chrono/time)" },
+    { "name": "jiff-sqlx", "notes": "jiff 1.x <-> sqlx 0.9 Postgres integration" },
+    { "name": "utoipa", "watchFeaturePattern": "^jiff", "notes": "OpenAPI schema generator (watch for jiff 1.x feature)" },
+    { "name": "utoipa-axum", "notes": "OpenApiRouter auto-registration for Axum" },
+    { "name": "utoipa-scalar", "notes": "Scalar OpenAPI UI for Axum (/docs)" },
+    { "name": "moka", "notes": "Async concurrent in-memory cache (moka::future::Cache)" },
+    { "name": "bon", "notes": "Compile-time checked builder macro (#[derive(bon::Builder)] / #[bon::bon])" },
+    { "name": "thiserror", "notes": "Typed domain/API errors" },
+    { "name": "anyhow", "notes": "Application startup/entrypoint error context" },
+    { "name": "tracing", "notes": "Structured diagnostics and instrumentation" },
+    { "name": "tracing-subscriber", "notes": "Env-filtered & Cloud Logging JSON subscriber" },
+    { "name": "serde", "notes": "Serialization framework" },
+    { "name": "serde_json", "notes": "JSON serialization" },
+    { "name": "uuid", "notes": "UUID v7 identifiers" },
+    { "name": "secrecy", "notes": "Redacted SecretString for DB URLs & credentials" },
+    { "name": "testcontainers", "notes": "Ephemeral Docker containers for integration tests" },
+    { "name": "testcontainers-modules", "notes": "Pre-built Postgres Testcontainers module" }
   ],
   "docs": [
+    { "id": "titon-llms", "url": "https://titon.dev/llms.txt", "kind": "text" },
+    { "id": "moon-docs", "url": "https://titon.dev/moon/docs.mdx", "kind": "markdown" },
+    { "id": "moon-mcp", "url": "https://titon.dev/moon/docs/guides/mcp.mdx", "kind": "markdown" },
+    { "id": "moon-recipes", "url": "https://titon.dev/moon/docs/guides/recipes.mdx", "kind": "markdown" },
+    { "id": "moon-debug-task", "url": "https://titon.dev/moon/docs/skills/debug-task.mdx", "kind": "markdown" },
+    { "id": "moon-migrate-turborepo", "url": "https://titon.dev/moon/docs/extensions/migrate-turborepo.mdx", "kind": "markdown" },
+    { "id": "moon-toolchain-go", "url": "https://titon.dev/moon/docs/toolchains/go.mdx", "kind": "markdown" },
+    { "id": "moon-toolchain-rust", "url": "https://titon.dev/moon/docs/toolchains/rust.mdx", "kind": "markdown" },
+    { "id": "moon-toolchain-js", "url": "https://titon.dev/moon/docs/toolchains/javascript.mdx", "kind": "markdown" },
+    { "id": "moon-toolchain-pnpm", "url": "https://titon.dev/moon/docs/toolchains/javascript/pnpm.mdx", "kind": "markdown" },
+    { "id": "bon-guide", "url": "https://bon-rs.com/guide/overview", "kind": "html" },
+    { "id": "blessed-crates", "url": "https://blessed.rs/crates", "kind": "html" },
     { "id": "pnpm-agent-skills", "url": "https://pnpm.io/agent-skills", "kind": "html" },
     { "id": "pnpm-supply-chain", "url": "https://pnpm.io/supply-chain-security", "kind": "html" },
     { "id": "nextjs-llms", "url": "https://nextjs.org/docs/llms.txt", "kind": "text" },
@@ -40,8 +86,6 @@
     { "id": "nextjs-mcp", "url": "https://nextjs.org/docs/app/guides/mcp.md", "kind": "markdown" },
     { "id": "nextjs-react-compiler", "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/reactCompiler.md", "kind": "markdown" },
     { "id": "nextjs-agent-rules", "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/agentRules.md", "kind": "markdown" },
-    { "id": "turborepo-ai", "url": "https://turborepo.dev/docs/guides/ai.md", "kind": "markdown" },
-    { "id": "turborepo-llms", "url": "https://turborepo.dev/llms.txt", "kind": "markdown" },
     { "id": "oxc-llms", "url": "https://oxc.rs/llms.txt", "kind": "text" },
     { "id": "oxc-coding-agents", "url": "https://oxc.rs/docs/guide/usage/coding-agents.md", "kind": "markdown" },
     { "id": "oxc-oxfmt", "url": "https://oxc.rs/docs/guide/usage/formatter.md", "kind": "markdown" },
@@ -76,8 +120,8 @@
     { "id": "lefthook-llms", "url": "https://lefthook.dev/llms.txt", "kind": "text" }
   ],
   "skillRepos": [
-    { "id": "turborepo", "githubRepo": "vercel/turborepo", "installCmd": "pnpm dlx skills add vercel/turborepo -p -y", "notes": "Monorepo mode only; pair with agentGuidance: true in turbo.json" },
-    { "id": "react-aria", "installCmd": "pnpm dlx skills add https://react-aria.adobe.com -p -y", "notes": "Core UI primitive layer" },
+    { "id": "moon-debug-task", "githubRepo": "moonrepo/moon", "installCmd": "npx skills add moonrepo/moon --skill debug-task -p -y", "notes": "Moon monorepo mode only; always pass --skill debug-task" },
+    { "id": "react-aria", "installCmd": "pnpm dlx skills add https://react-aria.adobe.com -p -y", "notes": "Next.js UI primitive layer" },
     { "id": "next-safe-action", "githubRepo": "next-safe-action/skills", "installCmd": "pnpm dlx skills add next-safe-action/skills -p --exclude safe-action-forms -y", "notes": "Exclude safe-action-forms; conditionally include better-auth/tanstack-query skills" },
     { "id": "es-toolkit", "githubRepo": "toss/es-toolkit", "installCmd": "pnpm dlx skills add toss/es-toolkit -p -y", "notes": "Apply native-JS/TS-first restraint rule" },
     { "id": "better-auth", "githubRepo": "better-auth/skills", "installCmd": "pnpm dlx skills add better-auth/skills -p -y", "notes": "Auth projects only; pair with https://better-auth.com/llms.txt" },

@@ -1,136 +1,67 @@
 # Mold
 
-**Stop re-explaining your Next.js stack to AI coding agents.**
+**Stop re-explaining your stack to AI coding agents.**
 
-Mold is an Antigravity-first plugin that scaffolds modern **Next.js (App Router, TypeScript-only)** projects with strict, tool-enforced configs, installs only the library AI skills you don't already have globally, and tracks upstream releases and docs so your blueprint never goes stale.
+Mold is an Antigravity-first **polyglot** plugin (v2.0) that deterministically scaffolds, audits, and refreshes:
+- **Standalone Next.js (App Router + TypeScript)** repos (zero Rust, zero Moon, zero Terraform)
+- **Standalone Rust backend** repos (`axum`, `sqlx`, `tokio`, `utoipa` + Scalar, `jiff` + `jiff-sqlx`, `moka`, `bon`, `testcontainers` Postgres, Edition `2024`, named module layout banning `mod.rs` — **100% Node-free**)
+- **Moon (`titon.dev/moon`) polyglot monorepos** combining any mix of Next.js, Rust, Go-ready toolchains, and GCP Terraform (**Turborepo dropped completely**)
+- **Opt-in GCP Terraform (`infra/gcp/`)** with Cloud Run v2, Artifact Registry, Secret Manager, optional Cloud SQL Postgres, offline `mock_provider` `.tftest.hcl` unit tests, and deterministic **setup + two-phase teardown** workflows
 
-- **Zero rule pollution:** Progressive-disclosure **Skills** only — no global `rules/AGENTS.md` — so your Go, Rust, Terraform, or legacy repos stay completely untouched.
-- **Global-skill aware:** Scans your global and plugin skills before running `pnpm dlx skills add ... -p -y`, preventing duplicate skills across your machine and projects.
-- **Tool-enforced correctness:** Strict TypeScript (`.ts`/`.tsx` imports, `erasableSyntaxOnly`, `type` over `interface`), `oxlint --type-aware --deny-warnings --format=agent`, `oxfmt` (`sortImports` + `sortTailwindcss` with `functions: ["cn"]`), full `@shadcn/lint` policy (with `src/components/ui/**` override), and Antigravity-native `.agents/hooks.json` (zero mid-turn file mutation; skips `verify:fast` on pure Q&A turns).
-- **Deterministic CLI + smoke-tested templates:** Zero-dependency Node 26+ TypeScript CLIs (`scaffold.ts`, `audit-project.ts`, `check-upstream.ts`, `smoke-test.ts`) verify every template end-to-end against `oxfmt`, `tsc`, `oxlint --type-aware`, `knip`, `vitest`, and `next build`.
+All with **zero global rule pollution** (progressive-disclosure Skills only) and **zero duplicate skills** (scans your global skills before installing any project-scoped skill).
 
 ---
 
-## The Opinionated Stack (v1 — Next.js + TypeScript)
+## Modular Stack Matrix (v2.0)
 
 | Layer | Choice | Highlights |
 |---|---|---|
-| **Runtime & PM** | Latest Node.js LTS, ESM-only, **pnpm 12+** | Resolved at scaffold time (`.nvmrc`, `engines.node`, `packageManager`); pnpm `catalog`, `minimumReleaseAge`, explicit `allowBuilds`, and native `skills` approvals |
-| **Language & Style** | Latest compatible **TypeScript** + `oxlint-tsgolint` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, explicit `.ts`/`.tsx` imports, `#/*` via `package.json` `imports` (no `baseUrl`), **kebab-case** filenames, **`type` over `interface`** (except declaration merging / extensible contracts), **functions over classes** (without banning `class`) |
-| **Lint & Format** | **Oxlint** + **`@shadcn/lint`** + **Oxfmt** | `--type-aware --deny-warnings --format=agent`, `nextjs` & `node` plugins, `vitest` on tests, `unicorn/filename-case`, `jsx-a11y`, `import/no-cycle`, `node/no-process-env`, `no-restricted-imports` (installed packages + `src/domain/**` purity), native `sortImports`, and `sortTailwindcss` with `functions: ["cn"]` |
-| **Framework & UI** | **Next.js** (App Router) + React 19 + **Tailwind CSS v4** | `cacheComponents: true` + `partialPrefetching: true`, `reactCompiler: true` + `experimental.turbopackRustReactCompiler: true`, `logging.browserToTerminal: true`, **`cn`** (replaces `clsx`/`tailwind-merge`), **React Aria** (with 3 golden UI + form starters), **`foxact`** (via `src/lib/hooks/index.ts`) |
-| **State, Data & Forms** | RSC + `'use cache'`, **`nuqs`**, **`next-safe-action`**, **TanStack Form**, **Zod 4** | Ordered state hierarchy, direct Zod 4 env validation (`src/env/{server,client}.ts`, no `@t3-oss/env-nextjs`), React Aria `<Form>` + `useActionState` for trivial 1–3 field forms, native ES2026 **`Temporal`**, **`es-toolkit`** (native modern JS/TS first) |
-| **Opt-In Modules** | **Turborepo**, **Drizzle ORM + Kit**, **Better Auth**, **TanStack Query v5**, **Jotai** | Added only when needed. Drizzle uses pnpm 12 native skill + CLI (**no MCP**). Better Auth uses `better-auth/skills` + `llms.txt` (**no MCP** by default). Jotai requires a per-request `<Provider>` |
-| **Testing & Hygiene** | **Vitest**, **Playwright CLI**, `@axe-core/playwright`, **`knip`**, **Lefthook** | Two-tier loop (`pnpm verify:fast` vs. `pnpm verify`); E2E always runs against `next build && next start` (never `next dev`); test integrity guard (`TEST-INTENT:`) |
+| **Monorepo (Opt-in)** | **Moon** (`titon.dev/moon`) + **Proto** (`.prototools`) | `.moon/workspace.yml`, `.moon/toolchains.yml`, scoped `.moon/tasks/*.yml` inheritance, tag constraints (`frontend`, `backend`, `infra`), local `.moon/cache/schemas/*.json`, `moon docker` ready, `moonrepo/moon --skill debug-task` |
+| **Next.js / TS Stack** | Latest Node LTS, **pnpm 12+**, **Next.js 16.5**, **Oxlint** + **`@shadcn/lint`**, **Oxfmt**, **React Aria**, **Tailwind v4**, **TanStack Form**, **Zod 4**, **`nuqs`**, **`next-safe-action`**, **Temporal**, **`es-toolkit`**, **Vitest**, **Playwright** | `cacheComponents: true`, `reactCompiler: true`, strict TS (`.ts`/`.tsx` imports, `erasableSyntaxOnly`, `type` over `interface`), direct Zod 4 env firewall, opt-in Drizzle / Better Auth / TanStack Query / Jotai |
+| **Rust Stack** | Latest stable **Rust** (`edition = "2024"`), **Axum**, **SQLx** (`tls-rustls`), **Tokio**, **Utoipa** + **utoipa-axum** + **Scalar**, **Jiff** + **jiff-sqlx**, **Moka**, **Bon**, **thiserror** / **anyhow**, **tracing**, **secrecy**, **Testcontainers** | Enforces named modules (`foo.rs` + `foo/bar.rs`) via `clippy::mod_module_files = "deny"`, bans `mod.rs` / `chrono` / `openssl-sys` / `unwrap()` outside tests, includes `deny.toml`, distroless `Dockerfile`, and `.githooks/` (standalone mode) |
+| **GCP Terraform (Opt-in)** | **Terraform** (`>= 1.17`) + `hashicorp/google` (`~> 8.0`) | Cloud Run v2, Artifact Registry, Secret Manager, least-privilege IAM, optional Cloud SQL Postgres, `disable_on_destroy = false` on APIs, `scripts/setup.sh`, two-phase `scripts/teardown.sh`, and offline `mock_provider` `tests/*.tftest.hcl` |
+| **Agent Harness** | Composable `AGENTS.md` + stack-aware `.agents/hooks/` | `PostToolUse` tracks edited TS/Rust/Terraform files (<5ms); `Stop` batches formatting + runs only the active fast check (`moon run :verify-fast --affected`, `pnpm verify:fast`, or `cargo clippy` + unit tests) |
 
 ---
 
 ## Quick Start (Install into Antigravity)
-
-### Prerequisites
-- **Node.js 26+** (active LTS with native `.ts` execution and built-in `Temporal`)
-- **pnpm 12+**
-- **Antigravity**
-
-### Option A — Global live link (recommended)
-
-Clone Mold once and symlink it into your Antigravity plugins directory:
 
 ```bash
 git clone https://github.com/lednhatkhanh/mold.git ~/mold
 ln -s ~/mold ~/.gemini/config/plugins/mold
 ```
 
-- Antigravity discovers it automatically on the next turn (edits to `~/mold` apply live).
-- If it doesn't appear immediately in **Customizations → Plugins**, refresh the UI or restart the desktop app.
-- To unlink later:
-  ```bash
-  rm ~/.gemini/config/plugins/mold
-  ```
-
-### Option B — Try in a single workspace first
-
-Clone Mold anywhere (for example `~/workspace/mold`), then create `.agents/plugins.json` inside one test project:
-
-```json
-{
-  "entries": [
-    {
-      "path": "~/workspace",
-      "include_only": ["mold"]
-    }
-  ]
-}
-```
-
 ---
 
-## How to Use
-
-Invoke Mold naturally in chat — Antigravity loads the matching skill on demand:
+## Skills
 
 | Skill | Example Prompt | What It Does |
 |---|---|---|
-| **`mold-init`** | *"Initialize this project with mold"* | Asks single-app (`src/`) vs. Turborepo monorepo + opt-ins (Drizzle, Better Auth, TanStack Query), checks global skills to avoid duplicates, resolves latest compatible versions, scaffolds configs/hooks/starters, installs project-only library skills via `pnpm dlx skills`, and verifies with `pnpm verify:fast`. |
-| **`mold-add-drizzle`** | *"Add Drizzle ORM with mold"* | Installs matching exact-pinned `drizzle-orm` + `drizzle-kit`, approves the pnpm 12 native `drizzle` skill (CLI + skill only, no MCP), scaffolds `drizzle.config.ts` and `src/server/db/`, adds `DATABASE_URL` to `src/env/server.ts`, and enforces lint boundaries. |
-| **`mold-add-auth`** | *"Add Better Auth with mold"* | Installs exact-pinned `better-auth`, adds `better-auth/skills` (and `safe-action-better-auth` when applicable), validates auth env vars with Zod, scaffolds `src/server/auth.ts`, and wires `authedAction`. |
-| **`mold-audit`** | *"Audit this repository against mold standards"* | Read-only audit checking Mold v1 rules, strict TS flags, banned imports, server/client boundaries, React Compiler, and global-vs-project skill duplicates. |
-| **`mold-refresh`** | *"Run mold-refresh"* | On-demand drift check against upstream versions, docs, pnpm 12 native skills, global skill changes, and best practices. Outputs a **Refresh Review Proposal** and waits for your approval before editing Mold. |
+| **`mold-init`** | *"Initialize this project with mold"* | Asks Topology (`single` vs. Moon `monorepo`), Stack(s) (`nextjs`, `rust`, `nextjs,rust`), and Opt-ins (`--terraform`, `--drizzle`, `--auth`, `--query`), scaffolds deterministically, installs only non-overlapping project skills, and verifies. |
+| **`mold-add-rust`** | *"Add a Rust backend with mold"* | Scaffolds a standalone Rust backend or adds `services/api` into a Moon monorepo with Axum, SQLx, Tokio, Utoipa + Scalar, Jiff, Moka, Bon, and Testcontainers Postgres. |
+| **`mold-add-terraform`** | *"Add GCP Terraform with mold"* | Adds `infra/gcp/` (Cloud Run v2 + optional Cloud SQL) with `scripts/setup.sh`, two-phase `scripts/teardown.sh`, and offline `mock_provider` `.tftest.hcl` tests. |
+| **`mold-add-drizzle`** | *"Add Drizzle ORM with mold"* | Next.js/TS Postgres ORM via pnpm 12 native skill + CLI (no MCP). |
+| **`mold-add-auth`** | *"Add Better Auth with mold"* | Next.js/TS Better Auth + `authedAction` middleware (no MCP). |
+| **`mold-audit`** | *"Audit this repository against mold standards"* | Auto-detects active stacks (`package.json`, `Cargo.toml`, `.moon/`, `infra/gcp/terraform.tf`, or legacy `turbo.json` → Moon migration playbook) and reports Critical/Recommended/Hygiene findings. |
+| **`mold-refresh`** | *"Run mold-refresh"* | Checks Node LTS, npm packages, `@moonrepo/cli`, Rust stable + crates.io, Terraform + Google provider, docs, and global skill drift (24h quarantine enforced) before proposing updates. |
 
 ---
 
-## What `mold-init` Scaffolds
-
-A minimal root with mandatory `src/` (or `apps/web/src/` + `packages/*/src/` in Turborepo mode):
-
-```text
-.
-├─ AGENTS.md                     # Slim project rules, state hierarchy, stack restrictions, Ask vs. Decide
-├─ .agents/
-│  ├─ hooks.json                 # Antigravity PostToolUse (oxlint/oxfmt) & Stop (verify:fast)
-│  ├─ hooks/{post-edit,on-stop}.ts
-│  └─ skills/                    # Project-only skills (zero overlap with global skills)
-├─ pnpm-workspace.yaml           # catalog, minimumReleaseAge, allowBuilds, skills.dirs
-├─ .oxlintrc.json · oxfmt.config.ts · tsconfig.json · next.config.ts
-├─ turbo.json                    # Monorepo mode only (with "agentGuidance": true)
-└─ src/
-   ├─ app/                       # Thin routes composing features
-   ├─ features/<feature>/        # components/, server/, schema.ts, actions.ts, queries.ts
-   ├─ domain/                    # Pure TS (no react, next, drizzle-orm, or server imports)
-   ├─ server/                    # Shared server wrappers (import "server-only")
-   ├─ components/ui/             # In-house React Aria + Tailwind + cn components (+ form/)
-   ├─ env/{server,client}.ts     # Direct Zod 4 validation (only place process.env is allowed)
-   └─ lib/{hooks/index,result,cn,safe-action,form}.ts
-```
-
----
-
-## Keeping Mold Up to Date
-
-All scripts in Mold use **native Node 26+ TypeScript** (`erasableSyntaxOnly: true` + `allowImportingTsExtensions: true`) with **zero runtime dependencies**:
+## CLI Commands (Zero Runtime Dependencies, Node 26+ Native TS)
 
 ```bash
-pnpm typecheck          # Strict tsc --noEmit across Mold's .ts scripts and hook templates
-pnpm check:skills       # List global skills (excluding mold self-scan), flag duplicates & project overlaps
-pnpm check:upstream     # Diff Node LTS, 29 npm packages + pnpm native skills, 42 docs, 4 skill repos & local skills
-pnpm refresh:baseline   # Re-seed portable baseline.json + gitignored .mold-local.json after approval
-pnpm scaffold -- --target <dir> --topology single|monorepo  # Deterministic Mold v1.3 project scaffolder
-pnpm audit -- --project <dir>                               # Fast (<200ms) Mold v1.3 rule & boundary auditor
-pnpm test:smoke         # End-to-end smoke test: scaffold -> install -> format -> tsc -> lint -> knip -> vitest -> next build -> hooks -> audit
+pnpm typecheck          # Strict tsc --noEmit across Mold's scripts and hook templates
+pnpm check:skills       # Scan global skills & flag duplicates/overlaps
+pnpm check:upstream     # Check Node LTS, npm, Moon, Rust + crates.io, Terraform + Google provider, docs, skillRepos
+pnpm refresh:baseline   # Re-seed portable baseline.json + gitignored .mold-local.json
+
+# Deterministic scaffolding examples:
+pnpm scaffold -- --target <dir> --topology single --stacks nextjs --install --skills
+pnpm scaffold -- --target <dir> --topology single --stacks rust --terraform
+pnpm scaffold -- --target <dir> --topology monorepo --stacks nextjs,rust --terraform --install --skills
+
+pnpm audit -- --project <dir>   # Stack-auto-detecting Mold v2.0 auditor (<200ms)
+pnpm test:smoke                 # End-to-end smoke test across all 3 matrices (Next.js, Rust+Terraform, Moon polyglot)
 ```
 
-**Human-in-the-loop refresh flow:**
-1. Ask *"Run mold-refresh"* (or run `pnpm check:upstream`).
-2. Review the proposed changes across versions, AI/pnpm-native skills, docs/configs, best practices, and global skill drift.
-3. Approve only what you want → Mold updates its spec/templates/skills and advances `baseline.json`.
-
----
-
-## Specification & Roadmap
-
-See [SPEC.md](./SPEC.md) for the complete approved v1.3 specification, locked-in decisions, global-vs-project skill matrix, and approved engineering rules.
-
-**Planned for v2:**
-- `mold-go` — Next.js + Go BFF blueprint and conventions
-- Platform services bundle (structured logging, OpenTelemetry tracing, Sentry, feature flags, email, object storage, Redis rate limiting, nonce-based CSP)
-- Optional cross-agent `CLAUDE.md` (`@AGENTS.md`) shim
+See [SPEC.md](./SPEC.md) for the full specification and [CHANGELOG.md](./CHANGELOG.md) for release notes and Turborepo → Moon migration steps.

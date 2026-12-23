@@ -33,8 +33,9 @@ Keep the repository root minimal.
    └─ lib/{hooks/index,result,cn,safe-action,form}.ts
 ```
 
-### Turborepo monorepo layout
-- Root holds `turbo.json` (with `"agentGuidance": true`), `pnpm-workspace.yaml`, shared configs, `AGENTS.md`, and `.agents/`.
+### Moon monorepo layout
+- Root holds `.moon/{workspace,toolchains}.yml`, `.moon/tasks/*.yml`, `.prototools`, `.dockerignore` (with `.moon/cache`), `pnpm-workspace.yaml` (when JS/TS is active), `Cargo.toml` workspace (when Rust is active), shared configs, `AGENTS.md`, and `.agents/`.
+- Apps live under `apps/web/src/...`, TS libraries under `packages/*/src/...`, Rust/Go services under `services/*/src/...`, and optional GCP Terraform under `infra/gcp/`.
 - Web app lives at `apps/web/src/...` (same internal structure as above).
 - Shared packages live at `packages/<pkg>/src/...` with explicit `package.json` `exports` — never deep-import across packages.
 

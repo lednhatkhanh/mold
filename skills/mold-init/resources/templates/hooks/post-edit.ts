@@ -28,6 +28,13 @@ const SUPPORTED_EXTS = new Set([
   ".cts",
   ".css",
   ".json",
+  ".rs",
+  ".toml",
+  ".tf",
+  ".tfvars",
+  ".hcl",
+  ".yml",
+  ".yaml",
 ]);
 
 async function readStdin(): Promise<string> {

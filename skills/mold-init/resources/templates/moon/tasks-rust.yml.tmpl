@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../cache/schemas/tasks.json
+$schema: '../cache/schemas/tasks.json'
+
+inheritedBy:
+  languages:
+    - 'rust'
+
+tasks:
+  format:
+    command: 'cargo fmt --all'
+    options:
+      cache: false
+
+  format-check:
+    command: 'cargo fmt --all -- --check'
+
+  lint:
+    command: 'cargo clippy --all-targets --all-features -- -D warnings'
+
+  build:
+    command: 'cargo build --bins'
+
+  test-unit:
+    command: 'cargo test --lib --bins'
+
+  test:
+    command: 'cargo test --all-targets'
+    options:
+      cache: false
+
+  verify-fast:
+    command: 'noop'
+    deps:
+      - '~:format-check'
+      - '~:lint'
+      - '~:test-unit'
+    options:
+      cache: false

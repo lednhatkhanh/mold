@@ -1,0 +1,103 @@
+# Enable required GCP APIs without disabling project-wide APIs on teardown.
+resource "google_project_service" "required" {
+  for_each = local.required_apis
+
+  project                    = var.project_id
+  service                    = each.value
+  disable_on_destroy         = false
+  disable_dependent_services = false
+}
+
+resource "google_artifact_registry_repository" "app" {
+  location      = var.region
+  repository_id = local.name_prefix
+  description   = "Container images for ${local.name_prefix}"
+  format        = "DOCKER"
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_service_account" "runtime" {
+  account_id   = substr("${local.name_prefix}-run", 0, 30)
+  display_name = "${local.name_prefix} Cloud Run runtime"
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_secret_manager_secret" "database_url" {
+  secret_id = "${local.name_prefix}-database-url"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_secret_manager_secret_iam_member" "runtime_database_url" {
+  secret_id = google_secret_manager_secret.database_url.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.runtime.email}"
+}
+
+resource "google_sql_database_instance" "main" {
+  count = var.enable_cloud_sql ? 1 : 0
+
+  name                = "${local.name_prefix}-pg"
+  database_version    = "POSTGRES_17"
+  region              = var.region
+  deletion_protection = local.effective_deletion_protection
+
+  settings {
+    tier = var.environment == "prod" ? "db-custom-2-7680" : "db-f1-micro"
+
+    backup_configuration {
+      enabled = var.environment == "prod"
+    }
+  }
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_cloud_run_v2_service" "app" {
+  name                = local.name_prefix
+  location            = var.region
+  deletion_protection = local.effective_deletion_protection
+  ingress             = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account = google_service_account.runtime.email
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.max_instance_count
+    }
+
+    containers {
+      image = var.container_image
+
+      ports {
+        container_port = 8080
+      }
+
+      env {
+        name  = "LOG_FORMAT"
+        value = "json"
+      }
+    }
+  }
+
+  depends_on = [
+    google_project_service.required,
+    google_secret_manager_secret_iam_member.runtime_database_url,
+  ]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
+  count = var.allow_unauthenticated ? 1 : 0
+
+  location = google_cloud_run_v2_service.app.location
+  name     = google_cloud_run_v2_service.app.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}

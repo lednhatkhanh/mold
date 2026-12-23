@@ -1,0 +1,57 @@
+//! Liveness and readiness probes for Cloud Run / GKE.
+
+use axum::Json;
+use axum::extract::State;
+use jiff::Timestamp;
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::error::{AppError, ErrorResponse};
+use crate::state::AppState;
+
+/// Health check response payload.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HealthResponse {
+    /// Service status string (`"ok"`).
+    pub status: &'static str,
+    /// Current server UTC timestamp (`jiff::Timestamp`).
+    #[schema(value_type = String, format = DateTime, example = "2026-12-23T15:00:00Z")]
+    pub timestamp: Timestamp,
+}
+
+/// Process liveness probe (`GET /healthz`).
+#[utoipa::path(
+    get,
+    path = "/healthz",
+    tag = "health",
+    responses(
+        (status = 200, description = "Service is alive", body = HealthResponse)
+    )
+)]
+pub async fn liveness() -> Json<HealthResponse> {
+    Json(HealthResponse {
+        status: "ok",
+        timestamp: Timestamp::now(),
+    })
+}
+
+/// Dependency readiness probe verifying PostgreSQL connectivity (`GET /readyz`).
+#[utoipa::path(
+    get,
+    path = "/readyz",
+    tag = "health",
+    responses(
+        (status = 200, description = "Service and database are ready", body = HealthResponse),
+        (status = 500, description = "Database unavailable", body = ErrorResponse)
+    )
+)]
+pub async fn readiness(State(state): State<AppState>) -> Result<Json<HealthResponse>, AppError> {
+    sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(state.db())
+        .await?;
+
+    Ok(Json(HealthResponse {
+        status: "ok",
+        timestamp: Timestamp::now(),
+    }))
+}

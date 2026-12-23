@@ -1,7 +1,7 @@
 # Mold — Specification & Decision Log
 
-> **Status:** Approved v1.3 · 2026-12-23 (Deterministic `scaffold.ts` / `audit-project.ts` / `smoke-test.ts`, dirty-turn lifecycle hooks, full `@shadcn/lint` + UI override, Next.js 16.5 `cacheComponents`, portable `baseline.json` + jsDelivr pnpm-skill detection + GitHub `skillRepos` tracking)
-> **Scope:** v1 — Antigravity-first Next.js (TypeScript-only) project blueprint & agent skill orchestrator
+> **Status:** Approved v2.0 · 2026-12-23 (Moon monorepos replacing Turborepo completely, modular stacks — standalone Next.js, standalone Rust Axum/SQLx/Tokio/Utoipa/Jiff/Moka/Bon/Testcontainers, Moon polyglot monorepos with Go-ready toolchains, GCP Terraform setup + two-phase teardown, stack-aware hooks/auditor, multi-ecosystem upstream refresh)
+> **Scope:** v2.0 — Antigravity-first polyglot project blueprint & agent skill orchestrator (Next.js/TS, Rust, Moon monorepos, GCP Terraform)
 > **Repository:** `/Users/klausle/workspace/mold`
 
 ---
@@ -17,8 +17,9 @@
    - Antigravity sees only short skill descriptions globally and loads full playbooks/templates on demand when you ask to scaffold, extend, audit, or refresh a project.
 2. **Project-level enforcement stays self-contained.**
    - Running `mold-init` in a new workspace generates a slim project `AGENTS.md`, Antigravity-native `.agents/hooks.json`, strict tool configs, and installs only the project-scoped library skills not already installed globally.
-3. **Built to evolve.**
-   - v1 covers Next.js App Router + TypeScript only. v2 (`mold-go` / Next.js + Go BFF) and platform services (Section 3.4 of the original app draft) can be added as standalone skills inside the same plugin without changing v1.
+3. **Modular & polyglot by design (v2.0).**
+   - Every stack is independently selectable: standalone Next.js (`--topology single --stacks nextjs`), standalone Rust (`--topology single --stacks rust`, 100% Node-free), or a **Moon** monorepo (`--topology monorepo`) combining any subset of Next.js, Rust, Go-ready toolchains, and GCP Terraform (`--terraform`).
+   - Turborepo is dropped completely in favor of **Moon** (`titon.dev/moon/docs`).
 
 ---
 
@@ -27,9 +28,10 @@
 | Area | Decision | Rationale / Notes |
 |---|---|---|
 | **Plugin activation** | Linked globally at `~/.gemini/config/plugins/mold` → `/Users/klausle/workspace/mold` | Live edits apply immediately; `check-global-skills.ts` excludes `plugin:mold` to prevent self-drift |
-| **Repo topology (`mold-init`)** | **Ask per project**: single-app (`src/`) vs. Turborepo monorepo (`apps/web/src` + `packages/*/src`) | Avoids forcing monorepo overhead on small apps while supporting Turborepo cleanly |
-| **Agent harness target** | **Antigravity-first** (`AGENTS.md` + `.agents/hooks.json`). **No `CLAUDE.md` shim** in v1 | Deferred until cross-tool shims are needed |
-| **v1 stack scope** | Next.js App Router + TypeScript only | Go router and §3.4 platform services (logging/tracing/Sentry/flags/email/storage/rate-limit/CSP) are deferred |
+| **Repo topology (`mold-init`)** | **Ask per project**: single-stack (`single`) vs. **Moon** monorepo (`monorepo`, `.moon/` workspace) | Zero monorepo overhead on single-stack repos; Turborepo dropped completely |
+| **Stack activation** | Modular per project: `nextjs`, `rust` (Axum/SQLx/Tokio/Utoipa+Scalar/Jiff/Moka/Bon/Testcontainers), `go` (Moon toolchain ready), plus opt-in `terraform` (GCP setup + two-phase teardown) | A standalone Rust repo contains zero Node/pnpm/Next.js/Moon files; a standalone Next.js repo contains zero Rust/Moon/Terraform files |
+| **Rust baseline** | Always latest stable Rust (`rust-toolchain.toml`) & latest edition (`2024`), **named module style** (`foo.rs` + `foo/bar.rs`, `clippy::mod_module_files = "deny"`), `jiff` + `jiff-sqlx` (ban `chrono`), `bon`, `utoipa` + `utoipa-axum` + `utoipa-scalar`, `moka`, `sqlx` (`tls-rustls`), `testcontainers-modules` Postgres | Reuses global `rust-best-practices`, `rust-review`, `postgres`, `docker-build-strategies` (zero duplicates) |
+| **GCP Terraform** | Opt-in `infra/gcp/` (Cloud Run v2, Artifact Registry, Secret Manager, least-privilege IAM, optional Cloud SQL) with `scripts/setup.sh`, two-phase `scripts/teardown.sh` (unlocks `deletion_protection=false`), `disable_on_destroy = false` on APIs, and offline `mock_provider` `tests/*.tftest.hcl` | Reuses global `terraform-style-guide`, `terraform-test`, `refactor-module`, and `gcloud` skills |
 | **Runtime & module system** | Always **latest active Node.js LTS** (currently Node 26 LTS; never hardcode one version forever), **ESM-only** (`"type": "module"`) | Resolved at scaffold time via `engines.node` and `.nvmrc` |
 | **Package manager** | **pnpm** (latest v12+, currently `12.30.1` locally) | Uses `catalog`, `minimumReleaseAge`, explicit `allowBuilds`, and pnpm 12.11+ native `skills` approvals |
 | **TypeScript** | Always **latest compatible version** matched with `oxlint-tsgolint` | Strict modern config (see below) |
@@ -83,7 +85,9 @@
 | Library | Project Skill / Doc Mechanism | MCP Verdict | Notes |
 |---|---|---|---|
 | **Next.js** | Bundled `node_modules/next/dist/docs/` + auto-managed `AGENTS.md` block (`agentRules`, default `true` in 16.5+) | Use global `next-devtools` | Pair with `agent-browser --enable react-devtools` (`react tree`, `react inspect`, `react suspense`) for dev debugging |
-| **Turborepo** | `pnpm dlx skills add vercel/turborepo -p -y` + `"agentGuidance": true` in `turbo.json` | None needed | Monorepo mode only; auto-maintains `AGENTS.md` block pointing to `node_modules/turbo/docs/` |
+| **Moon (Titon)** | `npx skills add moonrepo/moon --skill debug-task -p -y` + `https://titon.dev/llms.txt` | Optional workspace `moon mcp` (stateless MCP `2026-07-28`) | Monorepo mode only; always pass `--skill debug-task`; local `.moon/cache/schemas/*.json` `$schema` pointers |
+| **Rust stack** | Global `rust-best-practices`, `rust-review`, `postgres`, `docker-build-strategies` | None needed | Zero project-level duplicates; `bon-rs.com/guide/overview` and `blessed.rs/crates` tracked in `sources.json` |
+| **GCP Terraform** | Global `terraform-style-guide`, `terraform-test`, `refactor-module`, `gcloud` | Global `terraform` MCP + `developer-knowledge` MCP | Zero project-level duplicates; offline `mock_provider` tests + `setup.sh` / `teardown.sh` |
 | **React Aria** | `pnpm dlx skills add https://react-aria.adobe.com -p -y` | Optional (skip by default) | Doc pages also support `.md` suffixes and `llms.txt` |
 | **Tailwind v4 + `cn` + `@shadcn/lint`** | `@shadcn/lint` self-guiding errors + `SETUP.md` during init | None | Configure `oxfmt` `sortTailwindcss.functions: ["cn"]` |
 | **oxlint + oxfmt** | `AGENTS.md` workflow + `.agents/hooks.json` | None | `oxlint --type-aware --deny-warnings --format=agent` + `oxfmt` |

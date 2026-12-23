@@ -27,9 +27,28 @@ type SkillRepoSource = {
   readonly notes: string;
 };
 
+type CrateSource = {
+  readonly name: string;
+  readonly watchFeaturePattern?: string;
+  readonly notes: string;
+};
+
+type TerraformProviderSource = {
+  readonly id: string;
+  readonly url: string;
+};
+
+type TerraformSource = {
+  readonly checkpointUrl: string;
+  readonly providers: readonly TerraformProviderSource[];
+};
+
 type SourcesFile = {
   readonly nodeLtsUrl: string;
+  readonly rustChannelUrl?: string;
+  readonly terraform?: TerraformSource;
   readonly packages: readonly PackageSource[];
+  readonly crates?: readonly CrateSource[];
   readonly docs: readonly DocSource[];
   readonly skillRepos?: readonly SkillRepoSource[];
 };
@@ -80,10 +99,34 @@ type SkillRepoSnapshot = {
   readonly error?: string;
 };
 
+type RustStableSnapshot = {
+  readonly url: string;
+  readonly version?: string;
+  readonly edition?: string;
+  readonly date?: string;
+  readonly error?: string;
+};
+
+type CrateSnapshot = {
+  readonly name: string;
+  readonly version?: string;
+  readonly watchedFeatures?: readonly string[];
+  readonly error?: string;
+};
+
+type TerraformSnapshot = {
+  readonly version?: string;
+  readonly providers?: Record<string, string>;
+  readonly error?: string;
+};
+
 type PortableBaseline = {
   readonly generatedAt: string;
   readonly nodeLts: NodeLtsSnapshot;
+  readonly rustStable?: RustStableSnapshot;
+  readonly terraform?: TerraformSnapshot;
   readonly packages: Record<string, PackageSnapshot>;
+  readonly crates?: Record<string, CrateSnapshot>;
   readonly docs: Record<string, DocSnapshot>;
   readonly skillRepos: Record<string, SkillRepoSnapshot>;
 };
@@ -96,6 +139,8 @@ type LocalSkillsState = {
 
 type DiffChanges = {
   readonly nodeLts: Array<{ readonly from: string | null; readonly to: string; readonly codename: string }>;
+  readonly rustStable: Array<{ readonly from: string | null; readonly to: string }>;
+  readonly terraform: Array<{ readonly target: string; readonly from: string | null; readonly to: string }>;
   readonly packages: Array<
     | { readonly name: string; readonly kind: "removed" }
     | { readonly name: string; readonly kind: "added"; readonly versions: Record<string, string> }
@@ -106,6 +151,17 @@ type DiffChanges = {
         readonly from: Record<string, string>;
         readonly to: Record<string, string>;
         readonly pnpmSkills?: { readonly from: readonly string[]; readonly to: readonly string[] };
+      }
+  >;
+  readonly crates: Array<
+    | { readonly name: string; readonly kind: "removed" }
+    | { readonly name: string; readonly kind: "added"; readonly version: string }
+    | {
+        readonly name: string;
+        readonly kind: "updated";
+        readonly from: string | null;
+        readonly to: string;
+        readonly watchedFeatures?: { readonly from: readonly string[]; readonly to: readonly string[] };
       }
   >;
   readonly docs: Array<
@@ -484,6 +540,94 @@ async function checkSkillRepo(repo: SkillRepoSource): Promise<SkillRepoSnapshot 
   }
 }
 
+async function checkRustStable(url: string): Promise<RustStableSnapshot> {
+  try {
+    const res = await fetchWithTimeout(url);
+    if (!res.ok) return { url, error: `HTTP ${res.status}` };
+    const text = await res.text();
+    const versionMatch = text.match(/\[pkg\.rust\]\s+version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)/);
+    const dateMatch = text.match(/^date\s*=\s*"([^"]+)"/m);
+    if (!versionMatch?.[1]) return { url, error: "Could not parse Rust stable version" };
+    return {
+      url,
+      version: versionMatch[1],
+      edition: "2024",
+      ...(dateMatch?.[1] ? { date: dateMatch[1] } : {}),
+    };
+  } catch (err) {
+    return { url, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+type CratesIoResponse = {
+  readonly crate?: {
+    readonly max_stable_version?: string;
+    readonly max_version?: string;
+  };
+  readonly versions?: readonly {
+    readonly num?: string;
+    readonly yanked?: boolean;
+    readonly created_at?: string;
+    readonly features?: Record<string, readonly string[]>;
+  }[];
+};
+
+async function checkCrate(crate: CrateSource, nowMs: number): Promise<CrateSnapshot> {
+  try {
+    const res = await fetchWithTimeout(`https://crates.io/api/v1/crates/${encodeURIComponent(crate.name)}`, {
+      Accept: "application/json",
+    });
+    if (!res.ok) return { name: crate.name, error: `HTTP ${res.status}` };
+    const data = (await res.json()) as CratesIoResponse;
+    const versions = (data.versions ?? []).filter((v) => !v.yanked && typeof v.num === "string" && !v.num.includes("-"));
+    const mature = versions.find((v) => {
+      if (!v.created_at) return true;
+      const ms = Date.parse(v.created_at);
+      return Number.isNaN(ms) || nowMs - ms >= MIN_RELEASE_AGE_MS;
+    });
+    const chosen = mature ?? versions[0];
+    const version = chosen?.num ?? data.crate?.max_stable_version ?? data.crate?.max_version;
+    if (!version) return { name: crate.name, error: "No stable version found" };
+
+    let watchedFeatures: string[] | undefined;
+    if (crate.watchFeaturePattern && chosen?.features) {
+      const re = new RegExp(crate.watchFeaturePattern);
+      watchedFeatures = Object.keys(chosen.features)
+        .filter((f) => re.test(f))
+        .sort();
+    }
+
+    return {
+      name: crate.name,
+      version,
+      ...(watchedFeatures ? { watchedFeatures } : {}),
+    };
+  } catch (err) {
+    return { name: crate.name, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function checkTerraform(tf: TerraformSource): Promise<TerraformSnapshot> {
+  try {
+    const cliRes = await fetchWithTimeout(tf.checkpointUrl, { Accept: "application/json" });
+    if (!cliRes.ok) return { error: `Terraform checkpoint HTTP ${cliRes.status}` };
+    const cliData = (await cliRes.json()) as { readonly current_version?: string };
+    const providers: Record<string, string> = {};
+    for (const provider of tf.providers) {
+      const pRes = await fetchWithTimeout(provider.url, { Accept: "application/json" });
+      if (!pRes.ok) return { error: `Provider ${provider.id} HTTP ${pRes.status}` };
+      const pData = (await pRes.json()) as { readonly version?: string };
+      if (pData.version) providers[provider.id] = pData.version;
+    }
+    return {
+      ...(cliData.current_version ? { version: cliData.current_version } : {}),
+      providers,
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 async function buildSnapshots(
   sources: SourcesFile,
   existingBaseline: PortableBaseline | null,
@@ -493,16 +637,23 @@ async function buildSnapshots(
 }> {
   const nowMs = Date.now();
   const githubRepos = (sources.skillRepos ?? []).filter((r) => Boolean(r.githubRepo));
-  const [nodeLts, packageResults, docResults, repoResults, skillsReport] = await Promise.all([
-    checkNodeLts(sources.nodeLtsUrl),
-    runPool(sources.packages, (pkg) => checkPackage(pkg, existingBaseline?.packages[pkg.name], nowMs)),
-    runPool(sources.docs, checkDoc),
-    runPool(githubRepos, checkSkillRepo),
-    scanSkills(),
-  ]);
+  const [nodeLts, rustStable, terraform, packageResults, crateResults, docResults, repoResults, skillsReport] =
+    await Promise.all([
+      checkNodeLts(sources.nodeLtsUrl),
+      sources.rustChannelUrl ? checkRustStable(sources.rustChannelUrl) : Promise.resolve(undefined),
+      sources.terraform ? checkTerraform(sources.terraform) : Promise.resolve(undefined),
+      runPool(sources.packages, (pkg) => checkPackage(pkg, existingBaseline?.packages[pkg.name], nowMs)),
+      runPool(sources.crates ?? [], (crate) => checkCrate(crate, nowMs)),
+      runPool(sources.docs, checkDoc),
+      runPool(githubRepos, checkSkillRepo),
+      scanSkills(),
+    ]);
 
   const packages: Record<string, PackageSnapshot> = {};
   for (const pkg of packageResults) packages[pkg.name] = pkg;
+
+  const crates: Record<string, CrateSnapshot> = {};
+  for (const crate of crateResults) crates[crate.name] = crate;
 
   const docs: Record<string, DocSnapshot> = {};
   for (const doc of docResults) docs[doc.id] = doc;
@@ -517,7 +668,10 @@ async function buildSnapshots(
     baseline: {
       generatedAt: now,
       nodeLts,
+      ...(rustStable ? { rustStable } : {}),
+      ...(terraform ? { terraform } : {}),
       packages,
+      ...(Object.keys(crates).length > 0 ? { crates } : {}),
       docs,
       skillRepos,
     },
@@ -537,7 +691,10 @@ function diffSnapshots(
 ): DriftReport {
   const changes: DiffChanges = {
     nodeLts: [],
+    rustStable: [],
+    terraform: [],
     packages: [],
+    crates: [],
     docs: [],
     skillRepos: [],
     globalSkills: [],
@@ -553,6 +710,65 @@ function diffSnapshots(
       to: live.nodeLts.version,
       codename: live.nodeLts.codename ?? "unknown",
     });
+  }
+
+  if (live.rustStable?.error) {
+    changes.errors.push(`Rust stable (${live.rustStable.url}): ${live.rustStable.error}`);
+  } else if (live.rustStable?.version && baseline.rustStable?.version !== live.rustStable.version) {
+    changes.rustStable.push({
+      from: baseline.rustStable?.version ?? null,
+      to: live.rustStable.version,
+    });
+  }
+
+  if (live.terraform?.error) {
+    changes.errors.push(`Terraform: ${live.terraform.error}`);
+  } else if (live.terraform) {
+    if (live.terraform.version && baseline.terraform?.version !== live.terraform.version) {
+      changes.terraform.push({
+        target: "terraform",
+        from: baseline.terraform?.version ?? null,
+        to: live.terraform.version,
+      });
+    }
+    const prevProviders = baseline.terraform?.providers ?? {};
+    for (const [id, ver] of Object.entries(live.terraform.providers ?? {})) {
+      if (prevProviders[id] !== ver) {
+        changes.terraform.push({ target: id, from: prevProviders[id] ?? null, to: ver });
+      }
+    }
+  }
+
+  const prevCrates = baseline.crates ?? {};
+  const liveCrates = live.crates ?? {};
+  const allCrateNames = new Set([...Object.keys(prevCrates), ...Object.keys(liveCrates)]);
+  for (const name of [...allCrateNames].sort()) {
+    const prev = prevCrates[name];
+    const curr = liveCrates[name];
+    if (!curr) {
+      changes.crates.push({ name, kind: "removed" });
+      continue;
+    }
+    if (curr.error) {
+      changes.errors.push(`Crate ${name}: ${curr.error}`);
+      continue;
+    }
+    if (!prev && curr.version) {
+      changes.crates.push({ name, kind: "added", version: curr.version });
+      continue;
+    }
+    const prevFeat = prev?.watchedFeatures ?? [];
+    const currFeat = curr.watchedFeatures ?? [];
+    const featChanged = JSON.stringify(prevFeat) !== JSON.stringify(currFeat);
+    if (curr.version && (prev?.version !== curr.version || featChanged)) {
+      changes.crates.push({
+        name,
+        kind: "updated",
+        from: prev?.version ?? null,
+        to: curr.version,
+        ...(featChanged ? { watchedFeatures: { from: prevFeat, to: currFeat } } : {}),
+      });
+    }
   }
 
   const allPkgNames = new Set([...Object.keys(baseline.packages), ...Object.keys(live.packages)]);
@@ -672,7 +888,10 @@ function diffSnapshots(
 
   const hasDrift =
     changes.nodeLts.length > 0 ||
+    changes.rustStable.length > 0 ||
+    changes.terraform.length > 0 ||
     changes.packages.length > 0 ||
+    changes.crates.length > 0 ||
     changes.docs.length > 0 ||
     changes.skillRepos.length > 0 ||
     changes.globalSkills.length > 0 ||
@@ -702,10 +921,33 @@ function formatDiffMarkdown(diff: DriftReport): string {
   lines.push(`- **Checked:** ${diff.checkedAt}`);
   lines.push("");
 
-  if (diff.changes.nodeLts.length > 0) {
-    lines.push("## Node LTS & Toolchain");
+  if (diff.changes.nodeLts.length > 0 || diff.changes.rustStable.length > 0 || diff.changes.terraform.length > 0) {
+    lines.push("## Runtime & Toolchain Releases");
     for (const item of diff.changes.nodeLts) {
       lines.push(`- Node.js LTS: \`${item.from ?? "none"}\` → \`${item.to}\` (${item.codename})`);
+    }
+    for (const item of diff.changes.rustStable) {
+      lines.push(`- Rust stable: \`${item.from ?? "none"}\` → \`${item.to}\``);
+    }
+    for (const item of diff.changes.terraform) {
+      lines.push(`- ${item.target}: \`${item.from ?? "none"}\` → \`${item.to}\``);
+    }
+    lines.push("");
+  }
+
+  if (diff.changes.crates.length > 0) {
+    lines.push("## Rust Crate Changes (crates.io)");
+    for (const item of diff.changes.crates) {
+      if (item.kind === "updated") {
+        lines.push(`- **${item.name}**: \`${item.from ?? "none"}\` → \`${item.to}\``);
+        if (item.watchedFeatures) {
+          lines.push(
+            `  - watched features changed: \`${JSON.stringify(item.watchedFeatures.from)}\` → \`${JSON.stringify(item.watchedFeatures.to)}\``,
+          );
+        }
+      } else {
+        lines.push(`- **${item.name}**: ${item.kind}`);
+      }
     }
     lines.push("");
   }
@@ -818,8 +1060,10 @@ if (args.writeBaseline) {
   );
   const docErrors = Object.values(live.docs).filter((d) => d.error).length;
   const repoErrors = Object.values(live.skillRepos).filter((r) => r.error).length;
+  const crateCount = Object.keys(live.crates ?? {}).length;
+  const crateErrors = Object.values(live.crates ?? {}).filter((c) => c.error).length;
   console.log(
-    `Wrote baseline.json + .mold-local.json (Node LTS: ${live.nodeLts.version ?? live.nodeLts.error}, packages: ${Object.keys(live.packages).length} [${pkgErrors} errors, ${quarantinedCount} quarantined <24h], docs: ${Object.keys(live.docs).length} [${docErrors} errors], skillRepos: ${Object.keys(live.skillRepos).length} [${repoErrors} errors], local global skills: ${liveLocalSkills.names.length}).`,
+    `Wrote baseline.json + .mold-local.json (Node LTS: ${live.nodeLts.version ?? live.nodeLts.error}, Rust: ${live.rustStable?.version ?? "n/a"}, Terraform: ${live.terraform?.version ?? "n/a"}, packages: ${Object.keys(live.packages).length} [${pkgErrors} errors, ${quarantinedCount} quarantined <24h], crates: ${crateCount} [${crateErrors} errors], docs: ${Object.keys(live.docs).length} [${docErrors} errors], skillRepos: ${Object.keys(live.skillRepos).length} [${repoErrors} errors], local global skills: ${liveLocalSkills.names.length}).`,
   );
   process.exit(0);
 }

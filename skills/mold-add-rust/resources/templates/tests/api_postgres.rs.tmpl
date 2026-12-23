@@ -1,0 +1,82 @@
+//! Integration tests backed by an ephemeral Testcontainers PostgreSQL instance.
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use __CRATE_IDENT__::domain::item::Item;
+use __CRATE_IDENT__::state::AppState;
+use sqlx::PgPool;
+use testcontainers_modules::postgres::Postgres;
+use testcontainers_modules::testcontainers::runners::AsyncRunner;
+use tower::ServiceExt;
+
+#[tokio::test]
+async fn create_and_fetch_item_against_real_postgres() {
+    let container = Postgres::default()
+        .start()
+        .await
+        .expect("start postgres testcontainer");
+    let host = container.get_host().await.expect("get container host");
+    let port = container
+        .get_host_port_ipv4(5432)
+        .await
+        .expect("get postgres port");
+    let url = format!("postgres://postgres:postgres@{host}:{port}/postgres");
+
+    let db = PgPool::connect(&url).await.expect("connect to postgres");
+    sqlx::migrate!("./migrations")
+        .run(&db)
+        .await
+        .expect("run migrations");
+
+    let app = __CRATE_IDENT__::build_router(AppState::builder().db(db).build());
+
+    // 1. Readiness probe succeeds against real Postgres
+    let ready_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/readyz")
+                .body(Body::empty())
+                .expect("build readyz request"),
+        )
+        .await
+        .expect("readyz response");
+    assert_eq!(ready_res.status(), StatusCode::OK);
+
+    // 2. Create item
+    let create_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/items")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"title":"Testcontainer item"}"#))
+                .expect("build create request"),
+        )
+        .await
+        .expect("create response");
+    assert_eq!(create_res.status(), StatusCode::CREATED);
+
+    let create_bytes = create_res
+        .into_body()
+        .collect()
+        .await
+        .expect("collect create body")
+        .to_bytes();
+    let created: Item = serde_json::from_slice(&create_bytes).expect("decode created item");
+    assert_eq!(created.title, "Testcontainer item");
+
+    // 3. Fetch item by ID (hits moka cache)
+    let get_res = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/v1/items/{}", created.id))
+                .body(Body::empty())
+                .expect("build get request"),
+        )
+        .await
+        .expect("get response");
+    assert_eq!(get_res.status(), StatusCode::OK);
+}

@@ -6,6 +6,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.0.0] — 2026-12-23
+
+### Breaking Changes
+- **Dropped Turborepo completely in favor of Moon (`titon.dev/moon/docs`):**
+  - Removed `turbo.json.tmpl`, `turbo` npm tracking, `vercel/turborepo` skill, and all Turborepo references.
+  - Monorepo topology (`--topology monorepo`) now scaffolds Moon v2/v3-compatible configs (`.moon/workspace.yml`, `.moon/toolchains.yml`, scoped `.moon/tasks/*.yml` inheritance, `.prototools`, `.dockerignore`, and per-project `moon.yml` files using local `.moon/cache/schemas/*.json` `$schema` pointers).
+  - Installs `moonrepo/moon --skill debug-task` in Moon monorepos (explicitly scoped to `--skill debug-task` to avoid internal Moon repo skills).
+  - `scripts/audit-project.ts` now flags legacy `turbo.json` / `"turbo"` dependencies with Moon's `migrate-turborepo` upgrade path (`moon init && moon extension add migrate-turborepo && moon ext migrate-turborepo -- --cleanup`).
+
+### Added
+- **Modular Stack Selection (`--stacks nextjs|rust|go`, `--terraform`):**
+  - Projects activate only the stacks they need: standalone Next.js (`--topology single --stacks nextjs`), standalone Rust (`--topology single --stacks rust` — zero `package.json`, `pnpm`, Next.js, or Moon), or polyglot Moon monorepos (`--topology monorepo --stacks nextjs,rust`).
+- **First-Class Rust Backend Support (`skills/mold-add-rust/` + `scaffold.ts`):**
+  - Latest stable Rust (`rust-toolchain.toml`) and latest edition (`edition = "2024"`).
+  - Named module layout (`src/routes.rs` + `src/routes/health.rs`, zero `mod.rs`) enforced via `[lints.clippy] mod_module_files = "deny"`, alongside `unsafe_code = "forbid"`, `unwrap_used = "deny"`, `print_stdout = "deny"`, `clippy.toml` test overrides, and `deny.toml` (`cargo-deny` banning `chrono` and `openssl-sys`).
+  - Curated crate starter: `axum`, `tokio` (graceful `SIGTERM`/`SIGINT`), `tower-http`, `sqlx` (`tls-rustls` + `postgres` + `migrate`), `jiff` + `jiff-sqlx`, `utoipa` + `utoipa-axum` + `utoipa-scalar` (`/docs` + `/api-docs/openapi.json` with `jiff 1.x` schema compatibility), `moka::future::Cache`, `bon::Builder` / `#[bon::bon]`, `thiserror`, `anyhow`, `tracing` / `tracing-subscriber` (Cloud Logging JSON), `secrecy`, `uuid` v7, and `testcontainers-modules` Postgres integration tests (`tests/api_postgres.rs`).
+  - Standalone Rust mode includes Node-free `.githooks/{pre-commit,pre-push}` and a distroless multi-stage `Dockerfile`.
+- **GCP Terraform Infrastructure with Setup & Two-Phase Teardown (`skills/mold-add-terraform/` + `--terraform`):**
+  - Scaffolds `infra/gcp/` (Cloud Run v2, Artifact Registry, Secret Manager, least-privilege IAM, optional Cloud SQL Postgres) following global `terraform-style-guide`, `terraform-test`, and `gcloud` guardrails.
+  - Safe teardown by design: `google_project_service` sets `disable_on_destroy = false`, `var.deletion_protection` defaults to `true` in `prod` / `false` in `dev`, `scripts/setup.sh` runs preflight + plan + confirmation, and `scripts/teardown.sh` performs a two-phase unlock (`deletion_protection=false`) → destroy plan → confirmation → empty-state verification.
+  - Offline `mock_provider "google" {}` unit tests (`tests/defaults_unit_test.tftest.hcl`, `tests/validation_unit_test.tftest.hcl`) that run with zero GCP credentials.
+- **Stack-Aware Antigravity Hooks & Auto-Detecting Auditor:**
+  - `post-edit.ts` and `on-stop.ts` now handle TS/JS, Rust (`.rs`/`.toml`), Terraform (`.tf`/`.tftest.hcl`), and Moon (`moon run :verify-fast --affected`) seamlessly.
+  - `audit-project.ts` auto-detects active stacks so non-applicable checks never fire false positives, and validates Moon configs, Rust edition/named-modules/`chrono` ban, and Terraform setup/teardown/state hygiene.
+- **Multi-Ecosystem Upstream Refresh (`scripts/check-upstream.ts` + `sources.json`):**
+  - Tracks `@moonrepo/cli` (`latest` + `next`), Moon `.mdx` docs + `debug-task` skill, Rust stable channel (`channel-rust-stable.toml`), 22 Rust crates on crates.io (with 24h quarantine and `utoipa` `jiff` feature watching), and Terraform CLI + `hashicorp/google` provider versions.
+- **3-Matrix End-to-End Smoke Test (`scripts/smoke-test.ts`):**
+  - Verifies standalone Next.js, standalone Rust + GCP Terraform (`cargo fmt`, `cargo clippy -D warnings`, `cargo test`, `terraform fmt/validate/test`), and Moon polyglot monorepo (`moon projects`, `moon task` resolution across `web`, `api`, and `gcp`).
+
+### Upgrading from v1.3 Turborepo Projects to v2.0 Moon
+1. Run `moon init && moon extension add migrate-turborepo && moon ext migrate-turborepo -- --cleanup`.
+2. Replace `"turbo"` with `"@moonrepo/cli"` in root `package.json` and `pnpm-workspace.yaml` `catalog:`.
+3. Add `inheritedBy:` scopes to `.moon/tasks/*.yml` (or copy Mold v2.0 `.moon/tasks/*.yml` templates), add `.moon/cache` to `.dockerignore`, and remove `migrate-turborepo` from `.moon/extensions.yml`.
+4. Install `pnpm dlx skills add moonrepo/moon --skill debug-task -p -y` and verify with `node <mold-root>/scripts/audit-project.ts --project .`.
+
+---
+
 ## [1.3.1] — 2026-12-23
 
 ### Added

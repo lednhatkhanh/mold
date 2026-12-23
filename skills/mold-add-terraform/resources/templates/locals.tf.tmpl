@@ -1,0 +1,24 @@
+locals {
+  name_prefix = "${var.application_name}-${var.environment}"
+
+  effective_deletion_protection = coalesce(
+    var.deletion_protection,
+    var.environment == "prod",
+  )
+
+  required_apis = toset(concat(
+    [
+      "artifactregistry.googleapis.com",
+      "iam.googleapis.com",
+      "run.googleapis.com",
+      "secretmanager.googleapis.com",
+    ],
+    var.enable_cloud_sql ? ["sqladmin.googleapis.com"] : [],
+  ))
+
+  common_labels = {
+    application = var.application_name
+    environment = var.environment
+    managed_by  = "terraform"
+  }
+}

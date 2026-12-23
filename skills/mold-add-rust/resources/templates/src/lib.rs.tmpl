@@ -1,0 +1,35 @@
+//! Core library entrypoint for `__CRATE_NAME__`.
+
+pub mod config;
+pub mod domain;
+pub mod error;
+pub mod openapi;
+pub mod routes;
+pub mod state;
+
+use std::time::Duration;
+
+use axum::Router;
+use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::compression::CompressionLayer;
+use tower_http::cors::CorsLayer;
+use tower_http::timeout::TimeoutLayer;
+use tower_http::trace::TraceLayer;
+
+use crate::state::AppState;
+
+/// Default request timeout applied across all HTTP routes.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Builds the full Axum router with OpenAPI docs and standard middleware.
+pub fn build_router(state: AppState) -> Router {
+    openapi::router(state)
+        .layer(CompressionLayer::new())
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::REQUEST_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+        .layer(CatchPanicLayer::new())
+}

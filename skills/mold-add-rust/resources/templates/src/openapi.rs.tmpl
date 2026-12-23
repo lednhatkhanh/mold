@@ -1,0 +1,46 @@
+//! OpenAPI assembly (`utoipa` + `utoipa-axum` + `utoipa-scalar`).
+
+use axum::Router;
+use utoipa::OpenApi;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+use utoipa_scalar::{Scalar, Servable};
+
+use crate::routes::{health, items};
+use crate::state::AppState;
+
+/// Root OpenAPI specification assembled from registered Axum routes.
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "__CRATE_NAME__ API",
+        version = "0.1.0"
+    ),
+    tags(
+        (name = "health", description = "Liveness and readiness probes"),
+        (name = "items", description = "Example items API")
+    )
+)]
+pub struct ApiDoc;
+
+/// Builds the Axum router with automatic OpenAPI registration and Scalar UI at `/docs`.
+pub fn router(state: AppState) -> Router {
+    let (router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .routes(routes!(health::liveness))
+        .routes(routes!(health::readiness))
+        .routes(routes!(items::create_item, items::list_items))
+        .routes(routes!(items::get_item))
+        .with_state(state)
+        .split_for_parts();
+
+    let openapi_json = api.clone();
+    router
+        .route(
+            "/api-docs/openapi.json",
+            axum::routing::get(move || {
+                let spec = openapi_json.clone();
+                async move { axum::Json(spec) }
+            }),
+        )
+        .merge(Scalar::with_url("/docs", api))
+}
