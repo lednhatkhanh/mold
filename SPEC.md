@@ -1,6 +1,6 @@
-# Mold — Specification & Decision Log (v2.1)
+# Mold — Specification & Decision Log (v2.2)
 
-> **Status:** Approved v2.1 · 2026-12-23 (**100% Antigravity-only**, **100% native Rust CLI** replacing Mold's own TypeScript/Node toolchain, zero-command agent-driven capability inference, `mold add` mid-project promotion, stateless-by-default Rust with opt-in `rust-db`/`rust-cache`, permanent Next.js `es-toolkit` + `foxact` with agent-decided `nuqs`, Moon monorepos, GCP Terraform setup + two-phase teardown, and Go moved to `ROADMAP.md`)
+> **Status:** Approved v2.2 · 2026-12-24 (**100% Antigravity-only**, **100% native Rust CLI** replacing Mold's own TypeScript/Node toolchain, zero-command agent-driven capability inference, `mold add` mid-project promotion, `mold upgrade` non-destructive harness sync, stateless-by-default Rust with opt-in `rust-db`/`rust-cache`, permanent Next.js `es-toolkit` + `foxact` with agent-decided `nuqs`, Moon monorepos with multi-crate Rust & `oxfmt`-clean YAML/TOML templates, GCP Terraform setup + two-phase teardown, and Go moved to `ROADMAP.md`)
 > **Repository:** `/Users/klausle/workspace/mold`
 
 ---
@@ -15,7 +15,7 @@
    - Keeps unrelated repositories untouched and preserves Antigravity's `20,000`-token rules budget.
 2. **100% Native Rust Toolchain (`bin/mold`).**
    - Mold itself has zero `package.json`, zero `pnpm-lock.yaml`, and zero `node_modules/`.
-   - `bin/mold` auto-compiles `target/release/mold` silently on first use or after source edits, then executes in ~1ms — powering `init`/`scaffold`, `add`, `audit`, `check-skills`, `check-upstream`, `hook`, and `smoke-test`.
+   - `bin/mold` auto-compiles `target/release/mold` silently on first use or after source edits, then executes in ~1ms — powering `init`/`scaffold`, `add`, `upgrade`, `audit`, `check-skills`, `check-upstream`, `hook`, and `smoke-test`.
    - Generated `.agents/hooks.json` calls `bin/mold hook {post-edit,on-stop}` directly (<2ms, **zero Node.js dependency** across all stacks, failing open cleanly if `mold` is absent).
 3. **Zero-Command, Agent-Decided Modularity.**
    - Users describe what they are building in plain English (or click a single `(Recommended)` Antigravity `ask_question` card when vague).
@@ -31,7 +31,7 @@
 | **Target agent** | **Antigravity-only** (`~/.gemini/config/`, `.agents/`, `-a antigravity`, exact `24,000`-byte `AGENTS.md` cap, 3 `suggestedPrompts`) | No `CLAUDE.md`, `.cursor/`, `.codex/`, or multi-agent shims; `mold audit` flags stray non-Antigravity agent files as `hygiene` |
 | **Plugin activation** | Symlinked at `~/.gemini/config/plugins/mold` → `/Users/klausle/workspace/mold` | Live edits apply immediately; `bin/mold` auto-rebuilds if `src/` or `Cargo.toml` changes; `check-skills` excludes `plugin:mold` |
 | **Repo topology** | **Agent-inferred** (or 1-click `ask_question`): `single` vs. **Moon** `monorepo` (`.moon/` workspace) | Zero monorepo overhead on single-stack repos; Turborepo dropped completely |
-| **Supported stacks (v2.1)** | `nextjs`, `rust`, plus opt-in `terraform` (Go is deferred to [ROADMAP.md](./ROADMAP.md)) | Standalone Rust has zero Node/pnpm/Next.js/Moon files; standalone Next.js has zero Rust/Moon/Terraform files |
+| **Supported stacks (v2.2)** | `nextjs`, `rust`, plus opt-in `terraform` (Go is deferred to [ROADMAP.md](./ROADMAP.md)) | Standalone Rust has zero Node/pnpm/Next.js/Moon files; standalone Next.js has zero Rust/Moon/Terraform files |
 | **Rust baseline** | Latest stable Rust (`rust-toolchain.toml`, `edition = "2024"`), **named modules** (`clippy::mod_module_files = "deny"`, zero `mod.rs`), stateless core (`axum`, `tokio`, `tower-http`, `utoipa` + Scalar, `jiff`, `bon`, `thiserror`, `anyhow`, `tracing`, `secrecy`, `uuid` v7) | **Opt-in (agent-decided):** `--rust-db` (`sqlx` `tls-rustls` + `jiff-sqlx` + `migrations/` + `testcontainers-modules`), `--rust-cache` (`moka::future::Cache`). Reuses global `rust-best-practices`, `rust-review`, `postgres`, `docker-build-strategies` |
 | **GCP Terraform** | Opt-in `infra/gcp/` (Cloud Run v2, Artifact Registry, least-privilege IAM, conditional Secret Manager `database_url` & Cloud SQL) with `scripts/setup.sh`, two-phase `scripts/teardown.sh`, `disable_on_destroy = false`, offline `mock_provider` `tests/*.tftest.hcl` | Reuses global `terraform-style-guide`, `terraform-test`, `refactor-module`, `gcloud` |
 | **Node & pnpm (Next.js)** | Latest active Node.js LTS, ESM-only (`"type": "module"`), pnpm 12+ (`catalog`, `minimumReleaseAge: 1440`, explicit `allowBuilds`, global `skills.dirs`) | Exact-pin all `0.x`, `beta`, and `rc` dependencies |
@@ -63,7 +63,7 @@
 
 ---
 
-## 4. Mold Plugin Layout (v2.1 — 100% Rust Toolchain)
+## 4. Mold Plugin Layout (v2.2 — 100% Rust Toolchain)
 
 ```text
 /Users/klausle/workspace/mold/
@@ -75,7 +75,7 @@
 ├── sources.json · baseline.json
 ├── src/
 │   ├── main.rs · lib.rs · cli.rs · paths.rs · commands.rs
-│   └── commands/{scaffold,add,audit,check_skills,check_upstream,hook,smoke_test}.rs
+│   └── commands/{scaffold,add,upgrade,audit,check_skills,check_upstream,hook,smoke_test}.rs
 └── skills/
     ├── mold-init/                       # Zero-command inference + references + templates
     ├── mold-add-rust/                   # Stateless Rust core + opt-in rust-db / rust-cache

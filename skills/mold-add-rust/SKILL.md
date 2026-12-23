@@ -1,7 +1,7 @@
 ---
 name: mold-add-rust
 description: >-
-  Scaffolds or adds a Mold v2.1 Rust backend service (Axum, Tokio, Utoipa + Scalar,
+  Scaffolds or adds a Mold v2.2 Rust backend service (Axum, Tokio, Utoipa + Scalar,
   Jiff, Bon, Edition 2024, named module layout banning mod.rs; agent-decided opt-in
   SQLx Postgres + jiff-sqlx + Testcontainers and Moka cache) as either a 100%
   Node-free standalone Rust repo or a service inside a Moon monorepo. Use when
@@ -10,7 +10,7 @@ description: >-
 
 # mold-add-rust
 
-Scaffold or evolve a production-grade **Rust backend service** following Mold v2.1 standards and your global `rust-best-practices` / `rust-review` skills (never duplicate those skills into `.agents/skills/`).
+Scaffold or evolve a production-grade **Rust backend service** following Mold v2.2 standards and your global `rust-best-practices` / `rust-review` skills (never duplicate those skills into `.agents/skills/`).
 
 ## Stack Baseline
 

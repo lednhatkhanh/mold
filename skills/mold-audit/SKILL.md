@@ -2,7 +2,7 @@
 name: mold-audit
 description: >-
   Audits an existing repository (Next.js, Rust, Moon monorepo, or GCP Terraform)
-  against Mold v2.1 standards, flags legacy Turborepo repos for Moon migration,
+  against Mold v2.2 standards, flags legacy Turborepo repos for Moon migration,
   checks Antigravity-only harness hygiene (24,000-byte AGENTS.md cap, stray agent
   files), and checks global-vs-project skill hygiene without silently modifying
   files. Use when reviewing, checking, or bringing an existing repo up to Mold standards.
@@ -10,7 +10,7 @@ description: >-
 
 # mold-audit
 
-Audit an existing repository against **Mold v2.1** rules (see `SPEC.md` at the Mold plugin root) and produce a prioritized, read-only gap report before making any edits. The native Rust auditor auto-detects which stacks exist (`package.json`, `Cargo.toml`, `.moon/`, `infra/gcp/terraform.tf`, or legacy `turbo.json`) so unrelated checks never fire false positives.
+Audit an existing repository against **Mold v2.2** rules (see `SPEC.md` at the Mold plugin root) and produce a prioritized, read-only gap report before making any edits. The native Rust auditor auto-detects which stacks exist (`package.json`, `Cargo.toml`, `.moon/`, `infra/gcp/terraform.tf`, or legacy `turbo.json`) so unrelated checks never fire false positives.
 
 ## Steps
 

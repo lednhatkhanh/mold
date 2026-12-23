@@ -48,7 +48,7 @@ pub fn run(mold_root: &Path, args: &ScaffoldArgs) -> Result<()> {
     };
 
     println!(
-        "Scaffolded Mold v2.1 project \"{project_name}\" ({topology_label} | stacks: {}{}) into {}",
+        "Scaffolded Mold v2.2 project \"{project_name}\" ({topology_label} | stacks: {}{}) into {}",
         stacks_label.join(","),
         if args.terraform { " + terraform" } else { "" },
         args.target.display()
@@ -75,7 +75,7 @@ pub fn run(mold_root: &Path, args: &ScaffoldArgs) -> Result<()> {
     Ok(())
 }
 
-/// Scaffolds a Mold v2.1 project deterministically.
+/// Scaffolds a Mold v2.2 project deterministically.
 ///
 /// # Errors
 ///
@@ -874,7 +874,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {{
   title: "{project_name}",
-  description: "Built with Mold v2.1 (Next.js App Router + React Aria + Tailwind v4).",
+  description: "Built with Mold v2.2 (Next.js App Router + React Aria + Tailwind v4).",
 }};
 
 type RootLayoutProps = {{
@@ -900,7 +900,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {{
   title: "{project_name}",
-  description: "Built with Mold v2.1 (Next.js App Router + React Aria + Tailwind v4).",
+  description: "Built with Mold v2.2 (Next.js App Router + React Aria + Tailwind v4).",
 }};
 
 type RootLayoutProps = {{
@@ -1696,10 +1696,10 @@ fn compose_agents_md(args: &ScaffoldArgs, stacks: &[Stack], nextjs_template: &st
     }
 
     let mut sections = vec![
-        "# Project Guidelines (Mold v2.1)".to_owned(),
+        "# Project Guidelines (Mold v2.2)".to_owned(),
         String::new(),
         format!(
-            "This project follows **Mold v2.1** standards ({}).",
+            "This project follows **Mold v2.2** standards ({}).",
             stack_labels.join(" · ")
         ),
     ];
