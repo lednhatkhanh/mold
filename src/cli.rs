@@ -179,6 +179,10 @@ pub struct AddArgs {
     #[arg(long)]
     pub redis: bool,
 
+    /// Path to the Rust API crate (e.g. `services/api` or `crates/tracker-api`) for `contracts` or Rust capabilities.
+    #[arg(long)]
+    pub api_path: Option<PathBuf>,
+
     /// Overwrite existing files when adding templates.
     #[arg(long)]
     pub force: bool,

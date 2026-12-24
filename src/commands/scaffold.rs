@@ -20,7 +20,9 @@ use crate::commands::check_skills::scan_skills;
 use crate::commands::check_upstream::PortableBaseline;
 
 pub use compose::scaffold_compose;
-pub use contracts::{ensure_catalog_entries, scaffold_contracts};
+pub use contracts::{
+    RustApiTarget, ensure_catalog_entries, resolve_rust_api_target, scaffold_contracts,
+};
 pub use moon::{build_moon_toolchains_yml, build_prototools};
 pub use nextjs::build_app_layout_tsx;
 pub use rust::{RustScaffoldSpec, build_rust_crate_cargo_toml, write_rust_sources};
@@ -305,7 +307,8 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
 
     // 4b. OpenAPI -> TypeScript contracts package (Moon nextjs + rust)
     if args.contracts {
-        contracts::scaffold_contracts(&root, &project_name, &baseline, &mut writer)?;
+        let api_target = contracts::resolve_rust_api_target(&root, None)?;
+        contracts::scaffold_contracts(&root, &project_name, &api_target, &baseline, &mut writer)?;
     }
 
     // 4c. Opt-in local dev Compose (Postgres + optional Valkey)

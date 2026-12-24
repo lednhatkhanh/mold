@@ -332,6 +332,7 @@ pub(super) fn audit_nextjs(project_root: &Path, findings: &mut Vec<AuditFinding>
                 file: Some(".oxlintrc.json".to_owned()),
             });
         }
+        audit_public_js_workers(project_root, &app_root, &oxlint, findings);
     }
     if !project_root.join("oxfmt.config.ts").is_file() {
         findings.push(AuditFinding {
@@ -373,6 +374,10 @@ pub(super) fn audit_nextjs(project_root: &Path, findings: &mut Vec<AuditFinding>
                 file: Some(rel_str(project_root, &pw_path)),
             });
         }
+    }
+
+    if let Some(pkg) = &app_pkg {
+        audit_web_dockerfiles_for_contracts(project_root, pkg, findings);
     }
 
     // Source scan (src/**)
@@ -485,6 +490,185 @@ pub(super) fn audit_nextjs(project_root: &Path, findings: &mut Vec<AuditFinding>
                 severity: AuditSeverity::Hygiene,
                 category: "architecture".to_owned(),
                 message: "Avoid generic index.ts barrel files (only curated facades like src/lib/hooks/index.ts are allowed).".to_owned(),
+                file: Some(rel),
+            });
+        }
+    }
+}
+
+fn audit_public_js_workers(
+    project_root: &Path,
+    app_root: &Path,
+    oxlint: &Value,
+    findings: &mut Vec<AuditFinding>,
+) {
+    let public_dir = app_root.join("public");
+    if !public_dir.is_dir() {
+        return;
+    }
+    let has_public_js = walk_files(&public_dir).iter().any(|p| {
+        p.extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| matches!(e, "js" | "mjs" | "cjs"))
+    });
+    if !has_public_js {
+        return;
+    }
+
+    let handles_public = oxlint
+        .get("ignorePatterns")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .any(|p| p.contains("public"))
+        })
+        || oxlint
+            .get("overrides")
+            .and_then(Value::as_array)
+            .is_some_and(|arr| {
+                arr.iter().any(|ov| {
+                    ov.get("files")
+                        .and_then(Value::as_array)
+                        .is_some_and(|files| {
+                            files
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .any(|f| f.contains("public"))
+                        })
+                })
+            });
+
+    if !handles_public {
+        findings.push(AuditFinding {
+            severity: AuditSeverity::Hygiene,
+            category: "lint".to_owned(),
+            message: r#"Plain-JS file(s) detected under `public/` (e.g. `sw.js`). Add a `**/public/**/*.{js,mjs,cjs}` override disabling `typescript/no-unsafe-*` in `.oxlintrc.json` so `oxlint --type-aware` does not false-positive outside `tsconfig.json`."#.to_owned(),
+            file: Some(rel_str(project_root, &project_root.join(".oxlintrc.json"))),
+        });
+    }
+}
+
+fn audit_web_dockerfiles_for_contracts(
+    project_root: &Path,
+    app_pkg: &Value,
+    findings: &mut Vec<AuditFinding>,
+) {
+    if !project_root
+        .join("packages/contracts/package.json")
+        .is_file()
+    {
+        return;
+    }
+    let depends_on_contracts = ["dependencies", "devDependencies"].iter().any(|section| {
+        app_pkg
+            .get(*section)
+            .and_then(Value::as_object)
+            .is_some_and(|deps| {
+                deps.iter().any(|(name, spec)| {
+                    spec.as_str().is_some_and(|s| s.starts_with("workspace:"))
+                        && (name == "contracts" || name.ends_with("/contracts"))
+                })
+            })
+    });
+    if !depends_on_contracts {
+        return;
+    }
+
+    for candidate in [
+        project_root.join("Dockerfile.web"),
+        project_root.join("apps/web/Dockerfile"),
+        project_root.join("docker/Dockerfile.web"),
+        project_root.join("Dockerfile"),
+    ] {
+        if !candidate.is_file() {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&candidate) else {
+            continue;
+        };
+        if candidate == project_root.join("Dockerfile") && !raw.contains("apps/web") {
+            continue;
+        }
+        let mut copies_full_context = false;
+        let mut copies_web_pkg = false;
+        let mut copies_web_dir = false;
+        let mut copies_contracts_pkg = false;
+        let mut copies_contracts_dir = false;
+
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let mut parts = trimmed.split_whitespace();
+            let Some(kw) = parts.next() else {
+                continue;
+            };
+            if !kw.eq_ignore_ascii_case("COPY") {
+                continue;
+            }
+            let mut has_from = false;
+            let mut args = Vec::new();
+            for tok in parts {
+                if args.is_empty() && tok.starts_with("--") {
+                    if tok.starts_with("--from=") {
+                        has_from = true;
+                    }
+                } else {
+                    args.push(tok);
+                }
+            }
+            if has_from || args.len() < 2 {
+                continue;
+            }
+            for src in &args[..args.len() - 1] {
+                let norm = src.trim_start_matches("./");
+                if matches!(*src, "." | "./") {
+                    copies_full_context = true;
+                }
+                if norm == "apps/web/package.json" {
+                    copies_web_pkg = true;
+                }
+                if norm == "apps/web" || norm == "apps/web/" {
+                    copies_web_dir = true;
+                }
+                if matches!(
+                    norm,
+                    "packages/contracts/package.json"
+                        | "packages/contracts"
+                        | "packages/contracts/"
+                        | "packages"
+                        | "packages/"
+                ) {
+                    copies_contracts_pkg = true;
+                }
+                if matches!(
+                    norm,
+                    "packages/contracts" | "packages/contracts/" | "packages" | "packages/"
+                ) {
+                    copies_contracts_dir = true;
+                }
+            }
+        }
+
+        if copies_full_context {
+            continue;
+        }
+        let rel = rel_str(project_root, &candidate);
+        if copies_web_pkg && !copies_contracts_pkg {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Recommended,
+                category: "docker".to_owned(),
+                message: "Dockerfile copies `apps/web/package.json` without `packages/contracts/package.json`; add `COPY packages/contracts/package.json ./packages/contracts/package.json` so `pnpm install --frozen-lockfile` succeeds.".to_owned(),
+                file: Some(rel.clone()),
+            });
+        }
+        if copies_web_dir && !copies_contracts_dir {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Recommended,
+                category: "docker".to_owned(),
+                message: "Dockerfile copies `apps/web` without `packages/contracts`; add `COPY packages/contracts ./packages/contracts` so containerized web builds resolve `workspace:*` contracts.".to_owned(),
                 file: Some(rel),
             });
         }

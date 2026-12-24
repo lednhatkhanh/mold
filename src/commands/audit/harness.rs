@@ -416,6 +416,24 @@ fn audit_moon(project_root: &Path, findings: &mut Vec<AuditFinding>) {
             file: Some(".dockerignore".to_owned()),
         });
     }
+
+    let contracts_moon = project_root.join("packages/contracts/moon.yml");
+    let contracts_pkg = project_root.join("packages/contracts/package.json");
+    if let Ok(moon_raw) = fs::read_to_string(&contracts_moon) {
+        let has_vitest =
+            fs::read_to_string(&contracts_pkg).is_ok_and(|pkg| pkg.contains("\"vitest\""));
+        let excludes_test_changed =
+            moon_raw.contains("inheritedTasks") && moon_raw.contains("test-changed");
+        let replaces_verify_deps = moon_raw.contains("mergeDeps:") && moon_raw.contains("replace");
+        if !has_vitest && (!excludes_test_changed || !replaces_verify_deps) {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Recommended,
+                category: "monorepo".to_owned(),
+                message: r#"packages/contracts/moon.yml inherits TypeScript `test`/`test-changed` tasks without `vitest` installed (breaks `moon run :verify-fast`). Add `workspace.inheritedTasks.exclude: ["test", "test-changed"]` and override `verify-fast` with `options.mergeDeps: "replace"`."#.to_owned(),
+                file: Some("packages/contracts/moon.yml".to_owned()),
+            });
+        }
+    }
 }
 
 fn audit_skills_lock(

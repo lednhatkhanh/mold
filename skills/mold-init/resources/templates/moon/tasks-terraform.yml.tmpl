@@ -22,11 +22,15 @@ tasks:
     script: "terraform init -backend=false -input=false >/dev/null && terraform validate"
     toolchains:
       - "system"
+    options:
+      mutex: "terraform"
 
   test:
     script: "terraform init -backend=false -input=false >/dev/null && terraform test"
     toolchains:
       - "system"
+    options:
+      mutex: "terraform"
 
   verify-fast:
     command: "noop"

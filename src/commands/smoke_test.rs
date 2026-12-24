@@ -229,6 +229,7 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
                 Capability::Terraform,
             ],
             redis: false,
+            api_path: None,
             force: true,
             install: false,
         },
@@ -393,17 +394,39 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
         &["exec", "knip"],
         &mono_dir,
     )?;
-    // Exercise a real consumer of @mold-smoke-mono/contracts inside apps/web to prove
-    // Moon task ordering (`web:lint` waits for `contracts:generate`), `oxlint --type-aware`
-    // (`no-unsafe-*`), `tsc --noEmit` (TypeScript 7 Go), `next build`, and post-codegen `oxfmt --check`.
+    // Exercise a real consumer of @mold-smoke-mono/contracts inside apps/web and a plain-JS
+    // PWA service worker in apps/web/public/sw.js to prove workspace-wide `moon run :verify-fast`
+    // (including `contracts:verify-fast` without vitest, `web:lint` waiting for `contracts:generate`,
+    // `oxlint --type-aware` without `no-unsafe-*` false positives on `public/sw.js`, `tsc --noEmit`
+    // on TypeScript 7 Go, `api:verify-fast`, and `gcp:verify-fast`), `next build`, and post-codegen
+    // `oxfmt --check`.
     fs::write(
         mono_dir.join("apps/web/src/lib/api.ts"),
         "import { liveness } from \"@mold-smoke-mono/contracts\";\n\nexport async function fetchLiveness(baseUrl: string): Promise<string> {\n  const res = await liveness({ baseUrl });\n  return res.data.status;\n}\n",
     )?;
+    fs::create_dir_all(mono_dir.join("apps/web/public"))?;
+    fs::write(
+        mono_dir.join("apps/web/public/sw.js"),
+        "self.addEventListener(\"fetch\", (event) => {\n  event.respondWith(fetch(event.request));\n});\n",
+    )?;
+    let contracts_task_out = Command::new(&moon_bin)
+        .args(["task", "contracts:verify-fast", "--json"])
+        .current_dir(&mono_dir)
+        .output()
+        .context("running moon task contracts:verify-fast --json")?;
+    if !contracts_task_out.status.success() {
+        bail!("moon task contracts:verify-fast --json failed");
+    }
+    let contracts_task_str = String::from_utf8_lossy(&contracts_task_out.stdout);
+    if contracts_task_str.contains("test-changed") {
+        bail!(
+            "Expected contracts:verify-fast to exclude test-changed. Output: {contracts_task_str}"
+        );
+    }
     run_step(
-        "Moon web:verify-fast execution (with real Orval contracts consumer)",
+        "Workspace-wide Moon :verify-fast (web + contracts + api + gcp, with Orval consumer & public/sw.js)",
         moon_bin.to_string_lossy().as_ref(),
-        &["run", "web:verify-fast"],
+        &["run", ":verify-fast"],
         &mono_dir,
     )?;
     run_step(

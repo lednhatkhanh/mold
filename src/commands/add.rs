@@ -16,8 +16,9 @@ use crate::commands::check_skills::scan_skills;
 use crate::commands::check_upstream::PortableBaseline;
 use crate::commands::scaffold::{
     FileMode, RustScaffoldSpec, TemplateWriter, WriteMode, build_app_layout_tsx,
-    build_rust_crate_cargo_toml, pkg_version_spec, resolve_project_name, scaffold_compose,
-    scaffold_contracts, scaffold_terraform, set_safety_guard_enabled, write_rust_sources,
+    build_rust_crate_cargo_toml, pkg_version_spec, resolve_project_name, resolve_rust_api_target,
+    scaffold_compose, scaffold_contracts, scaffold_terraform, set_safety_guard_enabled,
+    write_rust_sources,
 };
 
 /// Runs `mold add <capabilities...>`.
@@ -37,8 +38,16 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
     } else {
         root.clone()
     };
-    let rust_root = if root.join("services/api/Cargo.toml").is_file() {
+    let rust_root = if let Some(explicit) = args.api_path.as_deref() {
+        if explicit.is_absolute() {
+            explicit.to_path_buf()
+        } else {
+            root.join(explicit)
+        }
+    } else if root.join("services/api/Cargo.toml").is_file() {
         root.join("services/api")
+    } else if is_monorepo && let Ok(target) = resolve_rust_api_target(&root, None) {
+        target.dir
     } else {
         root.clone()
     };
@@ -208,13 +217,13 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
                 }
             }
             Capability::Contracts => {
-                if !is_monorepo
-                    || !root.join("apps/web/package.json").is_file()
-                    || !root.join("services/api/Cargo.toml").is_file()
-                {
-                    bail!("contracts requires a Moon monorepo with both apps/web and services/api");
+                if !is_monorepo || !root.join("apps/web/package.json").is_file() {
+                    bail!(
+                        "contracts requires a Moon monorepo with apps/web and a Rust API crate (pass --api-path if not at services/api)"
+                    );
                 }
-                scaffold_contracts(&root, &project_name, &baseline, &mut writer)?;
+                let api_target = resolve_rust_api_target(&root, args.api_path.as_deref())?;
+                scaffold_contracts(&root, &project_name, &api_target, &baseline, &mut writer)?;
                 needs_pnpm_install = true;
             }
             Capability::Compose => {
@@ -528,6 +537,7 @@ mod tests {
                 Capability::Auth,
             ],
             redis: false,
+            api_path: None,
             force: false,
             install: false,
         };
@@ -589,6 +599,7 @@ mod tests {
                 target: root.to_path_buf(),
                 capabilities: vec![Capability::Nuqs],
                 redis: false,
+                api_path: None,
                 force: false,
                 install: false,
             },
@@ -606,6 +617,7 @@ mod tests {
                     Capability::Terraform,
                 ],
                 redis: false,
+                api_path: None,
                 force: true,
                 install: false,
             },
@@ -666,6 +678,7 @@ mod tests {
                     Capability::SafetyHooks,
                 ],
                 redis: true,
+                api_path: None,
                 force: false,
                 install: false,
             },
@@ -675,7 +688,11 @@ mod tests {
         assert!(root.join("packages/contracts/orval.config.ts").is_file());
         assert!(root.join("packages/contracts/src/fetcher.ts").is_file());
         assert!(root.join("packages/contracts/src/generated.ts").is_file());
-        assert!(root.join("packages/contracts/moon.yml").is_file());
+        let contracts_moon =
+            fs::read_to_string(root.join("packages/contracts/moon.yml")).expect("contracts moon");
+        assert!(contracts_moon.contains("inheritedTasks:"));
+        assert!(contracts_moon.contains("- \"test-changed\""));
+        assert!(contracts_moon.contains("mergeDeps: \"replace\""));
         assert!(
             fs::read_to_string(root.join("packages/contracts/package.json"))
                 .expect("contracts pkg")
@@ -746,6 +763,7 @@ mod tests {
                 target: root.to_path_buf(),
                 capabilities: vec![Capability::Compose],
                 redis: true,
+                api_path: None,
                 force: false,
                 install: false,
             },
@@ -813,6 +831,7 @@ mod tests {
                 target: root.to_path_buf(),
                 capabilities: vec![Capability::Contracts],
                 redis: false,
+                api_path: None,
                 force: false,
                 install: false,
             },
@@ -826,5 +845,215 @@ mod tests {
         let openapi =
             fs::read_to_string(root.join("services/api/src/openapi.rs")).expect("openapi.rs");
         assert!(openapi.contains("pub fn openapi_spec()"));
+    }
+
+    #[test]
+    fn add_contracts_auto_detects_backend_crate_and_patches_dockerfile_web() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        fs::create_dir_all(root.join(".moon")).expect("moon");
+        fs::write(
+            root.join(".moon/workspace.yml"),
+            "projects:\n  globs:\n    - \"apps/*\"\n    - \"crates/*\"\n    - \"packages/*\"\n",
+        )
+        .expect("ws");
+        fs::write(
+            root.join("package.json"),
+            r#"{"name":"tracker","private":true,"type":"module"}"#,
+        )
+        .expect("root pkg");
+        fs::write(
+            root.join("pnpm-workspace.yaml"),
+            "packages:\n  - \"apps/*\"\n\nallowBuilds:\n  lefthook: true\n\ncatalog:\n  typescript: \"^7.1.2\"\n",
+        )
+        .expect("pnpm ws");
+        fs::create_dir_all(root.join("apps/web")).expect("web");
+        fs::write(
+            root.join("apps/web/package.json"),
+            r#"{"name":"@tracker/web","dependencies":{"next":"catalog:"}}"#,
+        )
+        .expect("web pkg");
+
+        // Multi-crate Rust workspace under crates/* (no services/api)
+        fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n",
+        )
+        .expect("root cargo");
+        fs::create_dir_all(root.join("crates/tracker-core/src")).expect("core");
+        fs::write(
+            root.join("crates/tracker-core/Cargo.toml"),
+            "[package]\nname = \"tracker-core\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .expect("core cargo");
+        fs::write(
+            root.join("crates/tracker-core/moon.yml"),
+            "language: \"rust\"\ntags:\n  - \"shared-rust\"\n",
+        )
+        .expect("core moon");
+
+        fs::create_dir_all(root.join("crates/tracker-api/src")).expect("api");
+        fs::write(
+            root.join("crates/tracker-api/Cargo.toml"),
+            "[package]\nname = \"tracker-api\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nutoipa = \"6\"\n",
+        )
+        .expect("api cargo");
+        fs::write(
+            root.join("crates/tracker-api/moon.yml"),
+            "language: \"rust\"\nlayer: \"application\"\nstack: \"backend\"\ntags:\n  - \"backend\"\n  - \"rust\"\n",
+        )
+        .expect("api moon");
+        fs::write(
+            root.join("crates/tracker-api/src/openapi.rs"),
+            "pub fn openapi_spec() -> utoipa::openapi::OpenApi { todo!() }\n",
+        )
+        .expect("openapi.rs");
+
+        // Existing Dockerfile.web copying apps/web/package.json and apps/web
+        fs::write(
+            root.join("Dockerfile.web"),
+            concat!(
+                "FROM node:26-alpine AS deps\n",
+                "WORKDIR /app\n",
+                "COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./\n",
+                "COPY apps/web/package.json ./apps/web/package.json\n",
+                "RUN pnpm install --frozen-lockfile\n",
+                "COPY apps/web ./apps/web\n",
+                "RUN pnpm --filter @tracker/web build\n",
+            ),
+        )
+        .expect("Dockerfile.web");
+
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::Contracts],
+                redis: false,
+                api_path: None,
+                force: false,
+                install: false,
+            },
+        )
+        .expect("add contracts auto-detect");
+
+        let orval = fs::read_to_string(root.join("packages/contracts/orval.config.ts"))
+            .expect("orval.config.ts");
+        assert!(orval.contains("\"../../crates/tracker-api/openapi.json\""));
+
+        let contracts_moon =
+            fs::read_to_string(root.join("packages/contracts/moon.yml")).expect("contracts moon");
+        assert!(contracts_moon.contains("- \"tracker-api:export-openapi\""));
+        assert!(contracts_moon.contains("- \"/crates/tracker-api/openapi.json\""));
+
+        let api_moon =
+            fs::read_to_string(root.join("crates/tracker-api/moon.yml")).expect("api moon");
+        assert!(api_moon.contains("tasks:\n  export-openapi:"));
+
+        let export_bin =
+            fs::read_to_string(root.join("crates/tracker-api/src/bin/export_openapi.rs"))
+                .expect("export_openapi.rs");
+        assert!(export_bin.contains("tracker_api::openapi::openapi_spec()"));
+
+        let dockerfile = fs::read_to_string(root.join("Dockerfile.web")).expect("Dockerfile.web");
+        assert!(
+            dockerfile
+                .contains("COPY packages/contracts/package.json ./packages/contracts/package.json")
+        );
+        assert!(dockerfile.contains("COPY packages/contracts ./packages/contracts"));
+
+        // Re-running must be idempotent on Dockerfile.web
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::Contracts],
+                redis: false,
+                api_path: None,
+                force: false,
+                install: false,
+            },
+        )
+        .expect("add contracts second run");
+        let dockerfile_after =
+            fs::read_to_string(root.join("Dockerfile.web")).expect("Dockerfile.web after");
+        assert_eq!(dockerfile, dockerfile_after);
+    }
+
+    #[test]
+    fn add_contracts_requires_or_honors_explicit_api_path_when_ambiguous() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        fs::create_dir_all(root.join(".moon")).expect("moon");
+        fs::write(root.join(".moon/workspace.yml"), "projects:\n  globs: []\n").expect("ws");
+        fs::write(
+            root.join("package.json"),
+            r#"{"name":"multi","private":true,"type":"module"}"#,
+        )
+        .expect("root pkg");
+        fs::write(root.join("pnpm-workspace.yaml"), "catalog:\n").expect("pnpm ws");
+        fs::create_dir_all(root.join("apps/web")).expect("web");
+        fs::write(
+            root.join("apps/web/package.json"),
+            r#"{"name":"@multi/web","dependencies":{}}"#,
+        )
+        .expect("web pkg");
+        fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/*\"]\n",
+        )
+        .expect("root cargo");
+
+        for (dir, id) in [
+            ("crates/admin-api", "admin-api"),
+            ("crates/public-api", "pub-api"),
+        ] {
+            fs::create_dir_all(root.join(dir).join("src")).expect("crate dir");
+            fs::write(
+                root.join(dir).join("Cargo.toml"),
+                format!("[package]\nname = \"{id}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"),
+            )
+            .expect("cargo");
+            fs::write(
+                root.join(dir).join("moon.yml"),
+                format!("id: \"{id}\"\nlanguage: \"rust\"\ntags:\n  - \"backend\"\n"),
+            )
+            .expect("moon");
+        }
+
+        // Ambiguous without --api-path
+        let ambiguous = run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::Contracts],
+                redis: false,
+                api_path: None,
+                force: false,
+                install: false,
+            },
+        );
+        assert!(ambiguous.is_err());
+
+        // Explicit --api-path resolves cleanly and respects custom moon.yml `id:`
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::Contracts],
+                redis: false,
+                api_path: Some(PathBuf::from("crates/public-api")),
+                force: false,
+                install: false,
+            },
+        )
+        .expect("add contracts with --api-path");
+
+        let contracts_moon =
+            fs::read_to_string(root.join("packages/contracts/moon.yml")).expect("contracts moon");
+        assert!(contracts_moon.contains("- \"pub-api:export-openapi\""));
+        assert!(contracts_moon.contains("- \"/crates/public-api/openapi.json\""));
     }
 }

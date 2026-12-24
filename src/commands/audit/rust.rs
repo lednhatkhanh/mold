@@ -38,7 +38,18 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
     let member_lints_re = Regex::new(r"(?m)^\s*\[lints\.(rust|clippy)\]").ok();
     let unsafe_forbid_re = Regex::new(r#"unsafe_code\s*=\s*"forbid""#).ok();
     let unsafe_deny_re = Regex::new(r#"unsafe_code\s*=\s*"deny""#).ok();
-    let undoc_unsafe_re = Regex::new(r#"undocumented_unsafe_blocks\s*=\s*"deny""#).ok();
+    let unsafe_op_in_fn_re = Regex::new(
+        r#"unsafe_op_in_unsafe_fn\s*=\s*(?:"(?:deny|forbid)"|\{[^}]*level\s*=\s*"(?:deny|forbid)")"#,
+    )
+    .ok();
+    let undoc_unsafe_re = Regex::new(
+        r#"undocumented_unsafe_blocks\s*=\s*(?:"(?:deny|forbid)"|\{[^}]*level\s*=\s*"(?:deny|forbid)")"#,
+    )
+    .ok();
+    let multi_unsafe_re = Regex::new(
+        r#"multiple_unsafe_ops_per_block\s*=\s*(?:"(?:deny|forbid)"|\{[^}]*level\s*=\s*"(?:deny|forbid)")"#,
+    )
+    .ok();
     let mut has_relaxed_unsafe = false;
 
     for member_dir in &member_dirs {
@@ -103,17 +114,48 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
             message: r#"Configure `unsafe_code = "forbid"` (or `"deny"` when justified for FFI) under `[lints.rust]` / `[workspace.lints.rust]`."#.to_owned(),
             file: Some(rel_str(project_root, &root_cargo_path)),
         });
-    } else if (has_relaxed_unsafe || !has_unsafe_forbid)
-        && !undoc_unsafe_re
+    } else {
+        let mut missing_unsafe_lints = Vec::new();
+        if !unsafe_op_in_fn_re
             .as_ref()
             .is_some_and(|re| re.is_match(&combined))
-    {
-        findings.push(AuditFinding {
-            severity: AuditSeverity::Recommended,
-            category: "rust".to_owned(),
-            message: r#"Because `unsafe_code` is relaxed from `"forbid"`, configure `undocumented_unsafe_blocks = "deny"` under `[lints.clippy]` / `[workspace.lints.clippy]`."#.to_owned(),
-            file: Some(rel_str(project_root, &root_cargo_path)),
-        });
+        {
+            missing_unsafe_lints.push("unsafe_op_in_unsafe_fn");
+        }
+        if !undoc_unsafe_re
+            .as_ref()
+            .is_some_and(|re| re.is_match(&combined))
+        {
+            missing_unsafe_lints.push("undocumented_unsafe_blocks");
+        }
+        if !multi_unsafe_re
+            .as_ref()
+            .is_some_and(|re| re.is_match(&combined))
+        {
+            missing_unsafe_lints.push("multiple_unsafe_ops_per_block");
+        }
+        if !missing_unsafe_lints.is_empty() {
+            let missing_str = missing_unsafe_lints.join(", ");
+            if has_relaxed_unsafe || !has_unsafe_forbid {
+                findings.push(AuditFinding {
+                    severity: AuditSeverity::Recommended,
+                    category: "rust".to_owned(),
+                    message: format!(
+                        r#"Because `unsafe_code` is relaxed from `"forbid"`, configure companion Rust/Clippy unsafe guardrails (`{missing_str} = "deny"`) under `[lints.*]` / `[workspace.lints.*]`."#
+                    ),
+                    file: Some(rel_str(project_root, &root_cargo_path)),
+                });
+            } else {
+                findings.push(AuditFinding {
+                    severity: AuditSeverity::Hygiene,
+                    category: "rust".to_owned(),
+                    message: format!(
+                        r#"Configure defense-in-depth Rust/Clippy unsafe guardrails alongside `unsafe_code = "forbid"` (missing: `{missing_str} = "deny"`) under `[lints.*]` / `[workspace.lints.*]`."#
+                    ),
+                    file: Some(rel_str(project_root, &root_cargo_path)),
+                });
+            }
+        }
     }
 
     if let Ok(re) = Regex::new(r#"mod_module_files\s*=\s*"deny""#)
