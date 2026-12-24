@@ -17,7 +17,8 @@
     "**/next-env.d.ts",
     ".agents/skills/**",
     "playwright-report/**",
-    "test-results/**"
+    "test-results/**",
+    "**/packages/contracts/src/schema.d.ts"
   ],
   "settings": {
     "shadcn": {
@@ -35,6 +36,11 @@
     "unicorn/filename-case": ["error", { "case": "kebabCase" }],
     "unicorn/no-abusive-eslint-disable": "error",
     "typescript/no-explicit-any": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/consistent-type-imports": "error",
@@ -120,7 +126,14 @@
       "rules": {
         "no-console": "off",
         "vitest/no-disabled-tests": "error",
-        "vitest/no-focused-tests": "error"
+        "vitest/no-focused-tests": "error",
+        "vitest/no-commented-out-tests": "error",
+        "vitest/no-identical-title": "error",
+        "vitest/no-import-node-test": "error",
+        "vitest/consistent-vitest-vi": "error",
+        "vitest/prefer-import-in-mock": "error",
+        "vitest/prefer-spy-on": "error",
+        "vitest/no-duplicate-hooks": "error"
       }
     },
     {

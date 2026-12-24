@@ -2,11 +2,11 @@
 
 **Stop re-explaining your stack — or typing scaffold flags — to Antigravity.**
 
-Mold is an **Antigravity-only** polyglot plugin (v2.2) powered by a **100% native Rust CLI** (`bin/mold`, zero Node.js/npm required to run Mold itself) that deterministically scaffolds, promotes, upgrades, audits, and refreshes:
-- **Standalone Next.js (App Router + TypeScript)** repos (zero Rust, zero Moon, zero Terraform; `es-toolkit` & `foxact` always core; agent-decided `nuqs`, Drizzle, Better Auth, TanStack Query)
-- **Standalone Rust backend** repos (`axum`, `tokio`, `utoipa` + Scalar, `jiff`, `bon`, Edition `2024`, named module layout via `clippy::mod_module_files` — **100% Node-free including Antigravity hooks**, with agent-decided opt-in `sqlx` Postgres + `jiff-sqlx` + Testcontainers and `moka` cache)
-- **Moon (`titon.dev/moon`) polyglot monorepos** combining Next.js, Rust, and optional GCP Terraform (**Turborepo dropped completely**)
-- **Opt-in GCP Terraform (`infra/gcp/`)** with Cloud Run v2, Artifact Registry, least-privilege IAM, conditional Secret Manager & Cloud SQL Postgres, offline `mock_provider` `.tftest.hcl` unit tests, and deterministic **setup + two-phase teardown** workflows
+Mold is an **Antigravity-only** polyglot plugin (v2.3) powered by a **100% native Rust CLI** (`bin/mold`, zero Node.js/npm required to run Mold itself) that deterministically scaffolds, promotes, upgrades, audits, and refreshes:
+- **Standalone Next.js (App Router + TypeScript)** repos (zero Rust, zero Moon, zero Terraform; `es-toolkit` & `foxact` always core; agent-decided `nuqs`, Drizzle, Better Auth, TanStack Query; strict `no-unsafe-*` & Vitest AI rules)
+- **Standalone Rust backend** repos (`axum`, `tokio`, `utoipa` + Scalar + zero-DB OpenAPI export, `jiff`, `bon`, Edition `2024`, named module layout via `clippy::mod_module_files` & `unsafe_code = "forbid"` — **100% Node-free including Antigravity hooks**, with agent-decided opt-in `sqlx` Postgres + `jiff-sqlx` + Testcontainers and `moka` cache)
+- **Moon (`titon.dev/moon`) polyglot monorepos** combining Next.js, Rust, optional **OpenAPI → TS contracts** (`packages/contracts/`), optional **local dev Compose** (`compose.yaml`), and optional GCP Terraform (**Turborepo dropped completely**)
+- **Isolated `mold-auditor` subagent** (`agents/mold-auditor.md`) and **opt-in `PreToolUse` safety guardrails** (`mold hook pre-tool`)
 
 All with **zero global rule pollution** (progressive-disclosure Skills only), **zero duplicate skills** (scans `~/.gemini/config/` before installing any project skill with `-a antigravity`), and **zero manual build commands** (`bin/mold` auto-compiles silently on first use or after source edits, then executes in ~1ms).
 
@@ -63,7 +63,7 @@ Antigravity runs these for you automatically; you can also invoke them directly 
 ./bin/mold check-upstream --write-baseline
 ./bin/mold audit --project <dir>          # Auto-detecting Mold v2.2 auditor (<20ms)
 ./bin/mold upgrade --target <dir>         # Non-destructively sync hooks, Moon tasks & toolchains
-./bin/mold add <capability> --target <dir> # Promote nuqs, drizzle, auth, query, rust-db, rust-cache, terraform
+./bin/mold add <capability> --target <dir> # Promote nuqs, drizzle, auth, query, rust-db, rust-cache, contracts, compose, terraform, safety-hooks
 ./bin/mold smoke-test                     # End-to-end verification across all 4 matrices
 ```
 

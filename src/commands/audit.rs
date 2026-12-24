@@ -565,4 +565,103 @@ mod tests {
             report.findings
         );
     }
+
+    #[test]
+    fn flags_missing_ts_unsafe_rules_vitest_restore_mocks_rust_unsafe_and_compose_issues() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        fs::write(root.join("AGENTS.md"), "# Rules\n").expect("agents");
+        fs::create_dir_all(root.join(".agents")).expect("agents dir");
+        fs::write(
+            root.join(".agents/hooks.json"),
+            r#"{"a":"mold hook post-edit","b":"mold hook on-stop"}"#,
+        )
+        .expect("hooks");
+
+        // JS app with missing no-unsafe-* rules & missing restoreMocks
+        fs::write(
+            root.join("package.json"),
+            r##"{"name":"app","type":"module","packageManager":"pnpm@12.30.1","imports":{"#/*":"./src/*"}}"##,
+        )
+        .expect("pkg");
+        fs::write(
+            root.join("pnpm-workspace.yaml"),
+            "minimumReleaseAge: 1440\n",
+        )
+        .expect("ws");
+        fs::write(
+            root.join(".oxlintrc.json"),
+            r#"{"rules":{"typescript/no-explicit-any":"error"}}"#,
+        )
+        .expect("oxlint");
+        fs::write(root.join("oxfmt.config.ts"), "export default {};\n").expect("oxfmt");
+        fs::write(
+            root.join("next.config.ts"),
+            "export default { reactCompiler: true, cacheComponents: true };\n",
+        )
+        .expect("next.config");
+        fs::write(
+            root.join("vitest.config.ts"),
+            "export default { test: { environment: 'node' } };\n",
+        )
+        .expect("vitest");
+        fs::create_dir_all(root.join("src")).expect("src");
+
+        // Rust crate relaxing unsafe_code to deny without undocumented_unsafe_blocks or // SAFETY:
+        fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname=\"demo\"\nedition=\"2024\"\n[lints.rust]\nunsafe_code=\"deny\"\n[lints.clippy]\nmod_module_files=\"deny\"\n",
+        )
+        .expect("cargo");
+        fs::write(root.join("rust-toolchain.toml"), "[toolchain]\n").expect("tc");
+        fs::write(root.join("deny.toml"), "").expect("deny");
+        fs::write(
+            root.join("src/lib.rs"),
+            "pub fn f() {\n    unsafe { let _ = 1; }\n}\n",
+        )
+        .expect("lib.rs");
+
+        // Compose with :latest and missing healthcheck + legacy docker-compose.yml
+        fs::write(root.join("docker-compose.yml"), "services: {}\n").expect("legacy compose");
+        fs::write(
+            root.join("compose.yaml"),
+            "services:\n  db:\n    image: postgres:latest\n",
+        )
+        .expect("compose");
+
+        let report = audit_project(root);
+        let msgs: Vec<&str> = report.findings.iter().map(|f| f.message.as_str()).collect();
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("typescript/no-unsafe-argument")),
+            "expected missing no-unsafe-* finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("restoreMocks: true")),
+            "expected missing restoreMocks finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("undocumented_unsafe_blocks")),
+            "expected missing undocumented_unsafe_blocks finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("// SAFETY:")),
+            "expected missing // SAFETY: finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Legacy `docker-compose.yml`")),
+            "expected legacy docker-compose.yml finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("pinned version tag")),
+            "expected :latest finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("missing a `healthcheck:`")),
+            "expected missing healthcheck finding, got: {msgs:?}"
+        );
+    }
 }

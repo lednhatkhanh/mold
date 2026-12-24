@@ -7,6 +7,7 @@ use anyhow::Result;
 
 use crate::commands::check_upstream::PortableBaseline;
 
+use super::contracts::build_api_moon_yml;
 use super::templates::{FileMode, TemplateWriter, crate_major_minor};
 
 /// Parameters describing a Rust backend service to scaffold or promote.
@@ -34,6 +35,8 @@ pub struct RustScaffoldSpec<'a> {
     pub with_db: bool,
     /// Enable `moka::future::Cache`.
     pub with_cache: bool,
+    /// Wire `export-openapi` task into `services/api/moon.yml`.
+    pub with_contracts: bool,
     /// Token replacement table for `.tmpl` files.
     pub replacements: &'a BTreeMap<&'a str, String>,
 }
@@ -71,7 +74,7 @@ pub(super) fn scaffold_rust(
         )?;
         writer.write_rendered(
             &spec.rust_root.join("moon.yml"),
-            "# yaml-language-server: $schema=../../.moon/cache/schemas/project.json\n$schema: \"../../.moon/cache/schemas/project.json\"\n\nlanguage: \"rust\"\nlayer: \"application\"\nstack: \"backend\"\ntags:\n  - \"backend\"\n  - \"rust\"\n\ntasks:\n  dev:\n    command: \"cargo run\"\n    preset: \"server\"\n",
+            &build_api_moon_yml(spec.with_contracts),
             FileMode::Regular,
         )?;
     } else {
@@ -121,6 +124,11 @@ pub fn write_rust_sources(spec: &RustScaffoldSpec<'_>, writer: &mut TemplateWrit
             FileMode::Regular,
         )?;
     }
+    writer.write_rendered(
+        &spec.rust_root.join("src/bin/export_openapi.rs"),
+        &build_export_openapi_bin(spec.crate_ident),
+        FileMode::Regular,
+    )?;
 
     if spec.with_db && spec.with_cache {
         for (src, dest) in [
@@ -352,7 +360,36 @@ fn build_rust_dockerfile(rust_version: &str, crate_name: &str, with_db: bool) ->
 
 fn build_rust_lints_block(prefix: &str) -> String {
     format!(
-        "[{prefix}.rust]\nunsafe_code = \"forbid\"\nunsafe_op_in_unsafe_fn = \"deny\"\n\n[{prefix}.clippy]\nmod_module_files = \"deny\"\nunwrap_used = \"deny\"\ndbg_macro = \"deny\"\ntodo = \"deny\"\nprint_stdout = \"deny\"\nprint_stderr = \"deny\""
+        "[{prefix}.rust]\nunsafe_code = \"forbid\"\nunsafe_op_in_unsafe_fn = \"deny\"\n\n[{prefix}.clippy]\nmod_module_files = \"deny\"\nunwrap_used = \"deny\"\ndbg_macro = \"deny\"\ntodo = \"deny\"\nprint_stdout = \"deny\"\nprint_stderr = \"deny\"\nundocumented_unsafe_blocks = \"deny\"\nmultiple_unsafe_ops_per_block = \"deny\""
+    )
+}
+
+fn build_export_openapi_bin(crate_ident: &str) -> String {
+    format!(
+        r#"//! Exports the OpenAPI JSON spec at build/test time (zero database required).
+
+use std::fs;
+use std::path::PathBuf;
+
+use anyhow::Context;
+
+fn main() -> anyhow::Result<()> {{
+    let out_path = std::env::args_os()
+        .nth(1)
+        .map_or_else(|| PathBuf::from("openapi.json"), PathBuf::from);
+    if let Some(parent) = out_path.parent()
+        && !parent.as_os_str().is_empty()
+    {{
+        fs::create_dir_all(parent)
+            .with_context(|| format!("creating directory {{}}", parent.display()))?;
+    }}
+    let spec = {crate_ident}::openapi::openapi_spec();
+    let json = serde_json::to_string_pretty(&spec).context("serializing OpenAPI spec")?;
+    fs::write(&out_path, format!("{{json}}\n"))
+        .with_context(|| format!("writing {{}}", out_path.display()))?;
+    Ok(())
+}}
+"#
     )
 }
 
@@ -869,13 +906,24 @@ use crate::state::AppState;
 )]
 pub struct ApiDoc;
 
-/// Builds the Axum router with automatic OpenAPI registration and Scalar UI at `/docs`.
-pub fn router(state: AppState) -> Router {{
-    let (router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+/// Builds the Axum router and OpenAPI spec without requiring runtime state or a database connection.
+pub fn openapi_router() -> (Router<AppState>, utoipa::openapi::OpenApi) {{
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(health::liveness))
         .routes(routes!(health::readiness))
-        .with_state(state)
-        .split_for_parts();
+        .split_for_parts()
+}}
+
+/// Returns the assembled OpenAPI specification with zero database or network access.
+#[must_use]
+pub fn openapi_spec() -> utoipa::openapi::OpenApi {{
+    openapi_router().1
+}}
+
+/// Builds the Axum router with automatic OpenAPI registration and Scalar UI at `/docs`.
+pub fn router(state: AppState) -> Router {{
+    let (router, api) = openapi_router();
+    let router = router.with_state(state);
 
     let openapi_json = api.clone();
     router

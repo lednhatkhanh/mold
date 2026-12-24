@@ -26,6 +26,13 @@ Always reuse globally installed Antigravity skills (`~/.gemini/config/skills/` a
 
 Agents must **never** weaken `expect(...)` assertions, delete tests, or add `test.skip` / `test.only` / `test.fixme` to make tests pass without explicit user approval and a `TEST-INTENT: <reason>` justification.
 
+## Vitest AI Testing Conventions
+
+Follow [`https://vitest.dev/guide/learn/writing-tests-with-ai`](https://vitest.dev/guide/learn/writing-tests-with-ai) and [`https://vitest.dev/llms.txt`](https://vitest.dev/llms.txt):
+- Always execute `vitest run` (never watch mode), and keep `restoreMocks: true` in `vitest.config.ts`.
+- Use `vi.*` (never `jest.*`) and typed `vi.mock(import("./mod.ts"))` rather than string paths.
+- Assert concrete behavior and real edge cases (empty inputs, boundaries, errors) instead of `toBeDefined()` or over-mocking internal call order; keep test names concise and scannable.
+
 ## Two-Tier Verification Loop
 
 - **Fast loop (`pnpm verify:fast` / `moon run :verify-fast --affected` / `cargo clippy` + unit tests):** Run while iterating.

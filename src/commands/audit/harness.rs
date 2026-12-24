@@ -187,7 +187,98 @@ pub(super) fn audit_harness(
         }
     }
 
+    audit_compose(project_root, findings);
     audit_hooks(project_root, findings);
+}
+
+fn audit_compose(project_root: &Path, findings: &mut Vec<AuditFinding>) {
+    for legacy in ["docker-compose.yml", "docker-compose.yaml"] {
+        if project_root.join(legacy).is_file() {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Hygiene,
+                category: "compose".to_owned(),
+                message: format!(
+                    "Legacy `{legacy}` detected. Rename to canonical `compose.yaml` per Docker Compose v2 guidelines."
+                ),
+                file: Some(legacy.to_owned()),
+            });
+        }
+    }
+
+    let compose_path = project_root.join("compose.yaml");
+    let Ok(raw) = fs::read_to_string(&compose_path) else {
+        return;
+    };
+
+    let mut current_service: Option<String> = None;
+    let mut service_has_healthcheck = false;
+    let mut in_services = false;
+
+    let check_service = |name: &str, has_hc: bool, findings: &mut Vec<AuditFinding>| {
+        let lower = name.to_ascii_lowercase();
+        let is_stateful = ["db", "postgres", "cache", "redis", "valkey"]
+            .iter()
+            .any(|k| lower == *k || lower.ends_with(&format!("-{k}")));
+        if is_stateful && !has_hc {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Recommended,
+                category: "compose".to_owned(),
+                message: format!(
+                    "Service `{name}` in compose.yaml is missing a `healthcheck:` block (pg_isready / valkey-cli ping / redis-cli ping)."
+                ),
+                file: Some("compose.yaml".to_owned()),
+            });
+        }
+    };
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if !line.starts_with(' ') && !line.starts_with('\t') {
+            if let Some(svc) = current_service.take() {
+                check_service(&svc, service_has_healthcheck, findings);
+            }
+            in_services = trimmed == "services:";
+            continue;
+        }
+        if !in_services {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent == 2 && trimmed.ends_with(':') {
+            if let Some(svc) = current_service.take() {
+                check_service(&svc, service_has_healthcheck, findings);
+            }
+            current_service = Some(trimmed.trim_end_matches(':').to_owned());
+            service_has_healthcheck = false;
+        } else if indent == 4 {
+            if trimmed.starts_with("healthcheck:") {
+                service_has_healthcheck = true;
+            }
+            if let Some(img) = trimmed.strip_prefix("image:") {
+                let tag_spec = img.trim().trim_matches('"').trim_matches('\'');
+                let has_pinned_tag = tag_spec.contains('@')
+                    || tag_spec
+                        .rsplit_once(':')
+                        .is_some_and(|(_, tag)| !tag.is_empty() && tag != "latest");
+                if !has_pinned_tag {
+                    findings.push(AuditFinding {
+                        severity: AuditSeverity::Recommended,
+                        category: "compose".to_owned(),
+                        message: format!(
+                            "Image `{tag_spec}` in compose.yaml must use a pinned version tag (avoid `:latest` or untagged images)."
+                        ),
+                        file: Some("compose.yaml".to_owned()),
+                    });
+                }
+            }
+        }
+    }
+    if let Some(svc) = current_service.take() {
+        check_service(&svc, service_has_healthcheck, findings);
+    }
 }
 
 fn audit_hooks(project_root: &Path, findings: &mut Vec<AuditFinding>) {

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 
-use super::{AuditFinding, AuditSeverity, rel_str};
+use super::{AuditFinding, AuditSeverity, rel_str, walk_files};
 
 pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut Vec<AuditFinding>) {
     let root_cargo_path = project_root.join("Cargo.toml");
@@ -27,12 +27,24 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
     let mut combined = root_cargo;
     let edition_re = Regex::new(r#"edition\s*=\s*"2024""#).ok();
     let edition_ws_re = Regex::new(r"edition\.workspace\s*=\s*true").ok();
+    let unsafe_forbid_re = Regex::new(r#"unsafe_code\s*=\s*"forbid""#).ok();
+    let unsafe_deny_re = Regex::new(r#"unsafe_code\s*=\s*"deny""#).ok();
+    let undoc_unsafe_re = Regex::new(r#"undocumented_unsafe_blocks\s*=\s*"deny""#).ok();
+    let mut has_relaxed_unsafe = false;
 
     for member_dir in &member_dirs {
         let member_cargo_path = member_dir.join("Cargo.toml");
         let member_cargo = fs::read_to_string(&member_cargo_path).unwrap_or_default();
         combined.push('\n');
         combined.push_str(&member_cargo);
+
+        if unsafe_deny_re
+            .as_ref()
+            .is_some_and(|re| re.is_match(&member_cargo))
+        {
+            has_relaxed_unsafe = true;
+            audit_unsafe_safety_comments(project_root, member_dir, findings);
+        }
 
         let has_edition_2024 = edition_re
             .as_ref()
@@ -50,6 +62,32 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
                 file: Some(rel_str(project_root, &member_cargo_path)),
             });
         }
+    }
+
+    let has_unsafe_forbid = unsafe_forbid_re
+        .as_ref()
+        .is_some_and(|re| re.is_match(&combined));
+    let has_unsafe_deny = unsafe_deny_re
+        .as_ref()
+        .is_some_and(|re| re.is_match(&combined));
+    if !has_unsafe_forbid && !has_unsafe_deny {
+        findings.push(AuditFinding {
+            severity: AuditSeverity::Recommended,
+            category: "rust".to_owned(),
+            message: r#"Configure `unsafe_code = "forbid"` (or `"deny"` when justified for FFI) under `[lints.rust]` / `[workspace.lints.rust]`."#.to_owned(),
+            file: Some(rel_str(project_root, &root_cargo_path)),
+        });
+    } else if (has_relaxed_unsafe || !has_unsafe_forbid)
+        && !undoc_unsafe_re
+            .as_ref()
+            .is_some_and(|re| re.is_match(&combined))
+    {
+        findings.push(AuditFinding {
+            severity: AuditSeverity::Recommended,
+            category: "rust".to_owned(),
+            message: r#"Because `unsafe_code` is relaxed from `"forbid"`, configure `undocumented_unsafe_blocks = "deny"` under `[lints.clippy]` / `[workspace.lints.clippy]`."#.to_owned(),
+            file: Some(rel_str(project_root, &root_cargo_path)),
+        });
     }
 
     if let Ok(re) = Regex::new(r#"mod_module_files\s*=\s*"deny""#)
@@ -77,6 +115,59 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
             message: "Missing deny.toml for cargo-deny supply-chain checks.".to_owned(),
             file: None,
         });
+    }
+}
+
+fn audit_unsafe_safety_comments(
+    project_root: &Path,
+    crate_dir: &Path,
+    findings: &mut Vec<AuditFinding>,
+) {
+    let src_dir = crate_dir.join("src");
+    if !src_dir.is_dir() {
+        return;
+    }
+    let Ok(unsafe_block_re) = Regex::new(r"\bunsafe\s*\{") else {
+        return;
+    };
+
+    for file in walk_files(&src_dir) {
+        if file.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&file) else {
+            continue;
+        };
+        let lines: Vec<&str> = content.lines().collect();
+        for (idx, line) in lines.iter().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") || !unsafe_block_re.is_match(trimmed) {
+                continue;
+            }
+            let code_before_comment = trimmed.split("//").next().unwrap_or(trimmed);
+            if !unsafe_block_re.is_match(code_before_comment) {
+                continue;
+            }
+            let has_safety = lines[..idx]
+                .iter()
+                .rev()
+                .take_while(|prev| {
+                    let t = prev.trim();
+                    t.is_empty() || t.starts_with("//")
+                })
+                .any(|prev| prev.contains("// SAFETY:"));
+            if !has_safety {
+                findings.push(AuditFinding {
+                    severity: AuditSeverity::Recommended,
+                    category: "rust".to_owned(),
+                    message: format!(
+                        "`unsafe` block at line {} is missing a preceding `// SAFETY:` comment explaining the upheld invariant.",
+                        idx + 1
+                    ),
+                    file: Some(rel_str(project_root, &file)),
+                });
+            }
+        }
     }
 }
 

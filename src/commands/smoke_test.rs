@@ -48,6 +48,10 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
             rust_db: false,
             rust_cache: false,
             terraform: false,
+            contracts: false,
+            compose: false,
+            redis: false,
+            safety_hooks: false,
             no_ui_starters: false,
             force: true,
             install: false,
@@ -118,6 +122,10 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
             rust_db: false,
             rust_cache: false,
             terraform: false,
+            contracts: false,
+            compose: false,
+            redis: false,
+            safety_hooks: false,
             no_ui_starters: true,
             force: true,
             install: false,
@@ -165,6 +173,10 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
             rust_db: false,
             rust_cache: false,
             terraform: false,
+            contracts: false,
+            compose: false,
+            redis: false,
+            safety_hooks: false,
             no_ui_starters: false,
             force: true,
             install: false,
@@ -216,6 +228,7 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
                 Capability::RustCache,
                 Capability::Terraform,
             ],
+            redis: false,
             force: true,
             install: false,
         },
@@ -284,6 +297,10 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
             rust_db: true,
             rust_cache: false,
             terraform: true,
+            contracts: true,
+            compose: true,
+            redis: true,
+            safety_hooks: true,
             no_ui_starters: false,
             force: true,
             install: false,
@@ -378,6 +395,12 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
         &["run", "web:verify-fast"],
         &mono_dir,
     )?;
+    run_step(
+        "Moon contracts:generate & contracts:typecheck (zero-DB OpenAPI -> TS)",
+        moon_bin.to_string_lossy().as_ref(),
+        &["run", "contracts:typecheck"],
+        &mono_dir,
+    )?;
     // Stub project debug-task skill since smoke-test runs with skills: false (offline).
     let debug_task_dir = mono_dir.join(".agents/skills/debug-task");
     fs::create_dir_all(&debug_task_dir)?;
@@ -398,7 +421,7 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
         }
     }
 
-    println!("\nMold v2.2 smoke test PASSED end-to-end across all 4 matrices!");
+    println!("\nMold v2.3 smoke test PASSED end-to-end across all 4 matrices!");
     Ok(())
 }
 
@@ -495,6 +518,37 @@ fn test_native_hooks(project_dir: &Path) -> Result<()> {
     )?;
     if dirty_out.trim() != "{}" {
         bail!("Expected dirty-turn passing on-stop output \"{{}}\", got: {dirty_out}");
+    }
+    // 4. PreToolUse safety guard (`mold hook pre-tool`) blocks destructive commands with `ask`
+    let ask_out = run_hook_cmd(
+        &exe,
+        "pre-tool",
+        &hooks_cwd,
+        &serde_json::json!({
+            "toolCall": {
+                "name": "run_command",
+                "args": { "CommandLine": "terraform destroy -auto-approve" }
+            }
+        })
+        .to_string(),
+    )?;
+    if !ask_out.contains("\"decision\":\"ask\"") {
+        bail!("Expected pre-tool ask decision for terraform destroy, got: {ask_out}");
+    }
+    let safe_out = run_hook_cmd(
+        &exe,
+        "pre-tool",
+        &hooks_cwd,
+        &serde_json::json!({
+            "toolCall": {
+                "name": "run_command",
+                "args": { "CommandLine": "cargo test --lib" }
+            }
+        })
+        .to_string(),
+    )?;
+    if safe_out.trim() != "{}" {
+        bail!("Expected empty JSON for safe pre-tool command, got: {safe_out}");
     }
     let _ = fs::remove_dir_all(&artifact_dir);
     println!("Native Rust hooks verified (<2ms, zero Node dependency).");

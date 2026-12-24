@@ -23,15 +23,26 @@ use crate::state::AppState;
 )]
 pub struct ApiDoc;
 
-/// Builds the Axum router with automatic OpenAPI registration and Scalar UI at `/docs`.
-pub fn router(state: AppState) -> Router {
-    let (router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+/// Builds the Axum router and OpenAPI spec without requiring runtime state or a database connection.
+pub fn openapi_router() -> (Router<AppState>, utoipa::openapi::OpenApi) {
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(health::liveness))
         .routes(routes!(health::readiness))
         .routes(routes!(items::create_item, items::list_items))
         .routes(routes!(items::get_item))
-        .with_state(state)
-        .split_for_parts();
+        .split_for_parts()
+}
+
+/// Returns the assembled OpenAPI specification with zero database or network access.
+#[must_use]
+pub fn openapi_spec() -> utoipa::openapi::OpenApi {
+    openapi_router().1
+}
+
+/// Builds the Axum router with automatic OpenAPI registration and Scalar UI at `/docs`.
+pub fn router(state: AppState) -> Router {
+    let (router, api) = openapi_router();
+    let router = router.with_state(state);
 
     let openapi_json = api.clone();
     router

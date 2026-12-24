@@ -48,7 +48,13 @@ pub(super) fn scaffold_nextjs(
     )?;
     writer.write_rendered(
         &root.join("knip.json"),
-        &build_knip_json(is_monorepo, args.terraform, args.no_ui_starters),
+        &build_knip_json(
+            project_name,
+            is_monorepo,
+            args.terraform,
+            args.no_ui_starters,
+            args.contracts,
+        ),
         FileMode::Regular,
     )?;
     writer.copy_template(
@@ -305,6 +311,16 @@ fn build_catalog(
             pkg_version_spec(baseline, "@tanstack/react-query", "5.108.9", "latest"),
         );
     }
+    if args.contracts {
+        catalog.insert(
+            "openapi-typescript".to_owned(),
+            pkg_version_spec(baseline, "openapi-typescript", "7.13.0", "latest"),
+        );
+        catalog.insert(
+            "openapi-fetch".to_owned(),
+            pkg_version_spec(baseline, "openapi-fetch", "0.17.0", "latest"),
+        );
+    }
     if args.drizzle {
         catalog.insert(
             "drizzle-orm".to_owned(),
@@ -325,7 +341,13 @@ fn build_catalog(
     catalog
 }
 
-fn build_knip_json(is_monorepo: bool, has_terraform: bool, no_ui_starters: bool) -> String {
+fn build_knip_json(
+    project_name: &str,
+    is_monorepo: bool,
+    has_terraform: bool,
+    no_ui_starters: bool,
+    has_contracts: bool,
+) -> String {
     let mut app_ignore_deps = vec!["@tanstack/react-form", "es-toolkit", "react-aria"];
     if !is_monorepo {
         app_ignore_deps.push("lefthook");
@@ -334,7 +356,12 @@ fn build_knip_json(is_monorepo: bool, has_terraform: bool, no_ui_starters: bool)
         app_ignore_deps.push("cn");
         app_ignore_deps.push("react-aria-components");
     }
-    app_ignore_deps.sort_unstable();
+    let mut app_ignore_deps_owned: Vec<String> =
+        app_ignore_deps.into_iter().map(str::to_owned).collect();
+    if has_contracts {
+        app_ignore_deps_owned.push(format!("@{project_name}/contracts"));
+    }
+    app_ignore_deps_owned.sort();
 
     let entry = json!([
         "src/env/{server,client}.ts",
@@ -349,25 +376,39 @@ fn build_knip_json(is_monorepo: bool, has_terraform: bool, no_ui_starters: bool)
         if has_terraform {
             ignore_binaries.push("terraform");
         }
+        let mut workspaces = Map::new();
+        workspaces.insert(
+            ".".to_owned(),
+            json!({
+                "ignoreBinaries": ignore_binaries
+            }),
+        );
+        workspaces.insert(
+            "apps/web".to_owned(),
+            json!({
+                "entry": entry,
+                "project": project,
+                "ignoreDependencies": app_ignore_deps_owned
+            }),
+        );
+        if has_contracts {
+            workspaces.insert(
+                "packages/contracts".to_owned(),
+                json!({
+                    "project": ["src/**/*.ts"]
+                }),
+            );
+        }
         json!({
             "$schema": "https://unpkg.com/knip@6/schema.json",
-            "workspaces": {
-                ".": {
-                    "ignoreBinaries": ignore_binaries
-                },
-                "apps/web": {
-                    "entry": entry,
-                    "project": project,
-                    "ignoreDependencies": app_ignore_deps
-                }
-            }
+            "workspaces": Value::Object(workspaces)
         })
     } else {
         json!({
             "$schema": "https://unpkg.com/knip@6/schema.json",
             "entry": entry,
             "project": project,
-            "ignoreDependencies": app_ignore_deps
+            "ignoreDependencies": app_ignore_deps_owned
         })
     };
     format!(

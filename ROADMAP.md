@@ -31,22 +31,18 @@ This document tracks planned stacks, capabilities, and Antigravity-native workfl
 
 ---
 
-## Milestone 2 — Polyglot Contracts & Local Dev Composition
+## Milestone 2 — Polyglot Contracts & Local Dev Composition *(Shipped in v2.3.0)*
 
-- **Build-Time OpenAPI → TypeScript Contracts (`packages/contracts/`):**
-  - Export OpenAPI JSON from Rust (`utoipa`) or Go at build/test time (no live DB required) and generate typed TypeScript clients/schemas consumed by `apps/web` inside Moon monorepos.
-- **Opt-In Local Dev Compose (`mold add compose`):**
-  - Generate `compose.yaml` (ephemeral Postgres + Valkey/Redis with healthchecks) aligned with global `docker-compose-patterns` whenever `--rust-db`, `--drizzle`, or Redis is active.
+- **Build-Time OpenAPI → TypeScript Contracts (`packages/contracts/`):** *(Shipped in v2.3.0 — `services/api` pure `openapi_spec()` + `src/bin/export_openapi.rs` zero-DB export, `packages/contracts/` with `openapi-typescript` + `openapi-fetch`, `--contracts` flag, and `mold add contracts`.)*
+- **Opt-In Local Dev Compose (`mold add compose`):** *(Shipped in v2.3.0 — canonical `compose.yaml` with pinned Postgres 17 + optional `--redis` Valkey 8, native healthchecks, `.env.example`, and `mold audit` hygiene checks.)*
 - **Automated Repo Upgrades (`mold upgrade` / `mold sync-harness`):** *(Shipped in v2.2.0 — non-destructive `.agents/hooks.json`, `.prototools`, `.moon/toolchains.yml`, `.moon/tasks/*.yml`, `--cleanup-legacy`, and `--catalog` sync with `--dry-run`.)*
 
 ---
 
-## Milestone 3 — Antigravity-Native Power Features
+## Milestone 3 — Antigravity-Native Power Features *(Shipped in v2.3.0)*
 
-- **Isolated `mold-auditor` Subagent (`agents/mold-auditor.md`):**
-  - Read-only Antigravity plugin subagent that performs deep architectural reviews across Next.js, Rust, Go, and Terraform in a separate context window without bloating the main chat.
-- **Optional `PreToolUse` Safety Guardrails:**
-  - Opt-in Antigravity `PreToolUse` hook returning `{"decision": "ask"}` before destructive commands (`terraform destroy`, `drizzle-kit drop`, `sqlx migrate revert`, `git push --force`).
+- **Isolated `mold-auditor` Subagent (`agents/mold-auditor.md`):** *(Shipped in v2.3.0 — read-only Antigravity plugin subagent running `bin/mold audit --json` + focused stack reviews in a separate context window.)*
+- **Optional `PreToolUse` Safety Guardrails:** *(Shipped in v2.3.0 — `pre-tool-safety-guard` in `.agents/hooks.json` with `"enabled": false` by default, opt-in via `--safety-hooks` / `mold add safety-hooks`, backed by native `mold hook pre-tool`.)*
 
 ---
 
