@@ -2,7 +2,7 @@ pre-commit:
   parallel: true
   commands:
     format:
-      glob: "*.{ts,tsx,js,jsx,mjs,cjs,css,json}"
+      glob: "*.{ts,tsx,js,jsx,mjs,cjs,css,json,yml,yaml}"
       run: pnpm exec oxfmt --check {staged_files}
     lint:
       glob: "*.{ts,tsx,js,jsx,mjs,cjs}"

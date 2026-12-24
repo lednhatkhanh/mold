@@ -69,7 +69,7 @@ pub(super) fn scaffold_rust(
     if spec.is_monorepo {
         writer.write_rendered(
             &spec.root.join("Cargo.toml"),
-            &build_root_cargo_workspace_toml(),
+            &build_root_cargo_workspace_toml(spec.rust_edition, spec.rust_version),
             FileMode::Regular,
         )?;
         writer.write_rendered(
@@ -99,7 +99,12 @@ pub(super) fn scaffold_rust(
     )?;
     writer.write_rendered(
         &spec.rust_root.join("Dockerfile"),
-        &build_rust_dockerfile(spec.rust_version, spec.crate_name, spec.with_db),
+        &build_rust_dockerfile(
+            spec.rust_version,
+            spec.crate_name,
+            spec.with_db,
+            spec.is_monorepo,
+        ),
         FileMode::Regular,
     )?;
     write_rust_sources(spec, writer)?;
@@ -332,29 +337,48 @@ pub fn build_rust_crate_cargo_toml(spec: &RustScaffoldSpec<'_>) -> String {
     }
     dev_deps.sort();
 
-    let lints = if spec.is_monorepo {
-        "[lints]\nworkspace = true".to_owned()
+    let (pkg_meta, lints) = if spec.is_monorepo {
+        (
+            "edition.workspace = true\nrust-version.workspace = true".to_owned(),
+            "[lints]\nworkspace = true".to_owned(),
+        )
     } else {
-        build_rust_lints_block("lints")
+        (
+            format!(
+                "edition = \"{}\"\nrust-version = \"{msrv}\"",
+                spec.rust_edition
+            ),
+            build_rust_lints_block("lints"),
+        )
     };
 
     format!(
-        "[package]\nname = \"{}\"\nversion = \"0.1.0\"\nedition = \"{}\"\nrust-version = \"{msrv}\"\npublish = false\n\n[dependencies]\n{}\n\n[dev-dependencies]\n{}\n\n{lints}\n",
+        "[package]\nname = \"{}\"\nversion = \"0.1.0\"\n{pkg_meta}\npublish = false\n\n[dependencies]\n{}\n\n[dev-dependencies]\n{}\n\n{lints}\n",
         spec.crate_name,
-        spec.rust_edition,
         deps.join("\n"),
         dev_deps.join("\n")
     )
 }
 
-fn build_rust_dockerfile(rust_version: &str, crate_name: &str, with_db: bool) -> String {
+fn build_rust_dockerfile(
+    rust_version: &str,
+    crate_name: &str,
+    with_db: bool,
+    is_monorepo: bool,
+) -> String {
+    if is_monorepo {
+        return format!(
+            "# syntax=docker/dockerfile:1\n# Build from the monorepo root: docker build -f services/api/Dockerfile .\n\nFROM rust:{rust_version}-slim-bookworm AS builder\nWORKDIR /app\n\nCOPY Cargo.toml Cargo.lock* ./\nCOPY services/api ./services/api\n\nRUN --mount=type=cache,target=/usr/local/cargo/registry \\\n    --mount=type=cache,target=/app/target \\\n    (cargo build --release --locked -p {crate_name} --bin {crate_name} 2>/dev/null || cargo build --release -p {crate_name} --bin {crate_name}) && \\\n    cp /app/target/release/{crate_name} /usr/local/bin/app\n\nFROM gcr.io/distroless/cc-debian12:nonroot\nWORKDIR /app\nCOPY --from=builder /usr/local/bin/app /usr/local/bin/app\n\nENV PORT=8080\nEXPOSE 8080\n\nENTRYPOINT [\"/usr/local/bin/app\"]\n"
+        );
+    }
+
     let copy_migrations = if with_db {
         "COPY migrations ./migrations\n"
     } else {
         ""
     };
     format!(
-        "# syntax=docker/dockerfile:1\n\nFROM rust:{rust_version}-slim-bookworm AS builder\nWORKDIR /app\n\nCOPY Cargo.toml Cargo.lock* ./\n{copy_migrations}COPY src ./src\n\nRUN --mount=type=cache,target=/usr/local/cargo/registry \\\n    --mount=type=cache,target=/app/target \\\n    cargo build --release --locked 2>/dev/null || cargo build --release && \\\n    cp /app/target/release/{crate_name} /usr/local/bin/app\n\nFROM gcr.io/distroless/cc-debian12:nonroot\nWORKDIR /app\nCOPY --from=builder /usr/local/bin/app /usr/local/bin/app\n\nENV PORT=8080\nEXPOSE 8080\n\nENTRYPOINT [\"/usr/local/bin/app\"]\n"
+        "# syntax=docker/dockerfile:1\n\nFROM rust:{rust_version}-slim-bookworm AS builder\nWORKDIR /app\n\nCOPY Cargo.toml Cargo.lock* ./\n{copy_migrations}COPY src ./src\n\nRUN --mount=type=cache,target=/usr/local/cargo/registry \\\n    --mount=type=cache,target=/app/target \\\n    (cargo build --release --locked --bin {crate_name} 2>/dev/null || cargo build --release --bin {crate_name}) && \\\n    cp /app/target/release/{crate_name} /usr/local/bin/app\n\nFROM gcr.io/distroless/cc-debian12:nonroot\nWORKDIR /app\nCOPY --from=builder /usr/local/bin/app /usr/local/bin/app\n\nENV PORT=8080\nEXPOSE 8080\n\nENTRYPOINT [\"/usr/local/bin/app\"]\n"
     )
 }
 
@@ -364,7 +388,9 @@ fn build_rust_lints_block(prefix: &str) -> String {
     )
 }
 
-fn build_export_openapi_bin(crate_ident: &str) -> String {
+/// Renders `src/bin/export_openapi.rs` for zero-DB build-time OpenAPI export.
+#[must_use]
+pub fn build_export_openapi_bin(crate_ident: &str) -> String {
     format!(
         r#"//! Exports the OpenAPI JSON spec at build/test time (zero database required).
 
@@ -393,9 +419,9 @@ fn main() -> anyhow::Result<()> {{
     )
 }
 
-fn build_root_cargo_workspace_toml() -> String {
+fn build_root_cargo_workspace_toml(rust_edition: &str, rust_version: &str) -> String {
     format!(
-        "[workspace]\nresolver = \"3\"\nmembers = [\"services/api\"]\n\n{}\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"services/api\"]\n\n[workspace.package]\nedition = \"{rust_edition}\"\nrust-version = \"{rust_version}\"\n\n{}\n",
         build_rust_lints_block("workspace.lints")
     )
 }

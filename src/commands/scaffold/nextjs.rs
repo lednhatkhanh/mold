@@ -65,7 +65,7 @@ pub(super) fn scaffold_nextjs(
     )?;
     writer.write_rendered(
         &root.join("pnpm-workspace.yaml"),
-        &build_pnpm_workspace_yaml(is_monorepo, &catalog),
+        &build_pnpm_workspace_yaml(is_monorepo, args.contracts, &catalog),
         FileMode::Regular,
     )?;
 
@@ -195,7 +195,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {{
   title: "{project_name}",
-  description: "Built with Mold v2.2 (Next.js App Router + React Aria + Tailwind v4).",
+  description: "Built with Mold v2.3 (Next.js App Router + React Aria + Tailwind v4).",
 }};
 
 type RootLayoutProps = {{
@@ -221,7 +221,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {{
   title: "{project_name}",
-  description: "Built with Mold v2.2 (Next.js App Router + React Aria + Tailwind v4).",
+  description: "Built with Mold v2.3 (Next.js App Router + React Aria + Tailwind v4).",
 }};
 
 type RootLayoutProps = {{
@@ -313,12 +313,8 @@ fn build_catalog(
     }
     if args.contracts {
         catalog.insert(
-            "openapi-typescript".to_owned(),
-            pkg_version_spec(baseline, "openapi-typescript", "7.13.0", "latest"),
-        );
-        catalog.insert(
-            "openapi-fetch".to_owned(),
-            pkg_version_spec(baseline, "openapi-fetch", "0.17.0", "latest"),
+            "orval".to_owned(),
+            pkg_version_spec(baseline, "orval", "8.55.0", "latest"),
         );
     }
     if args.drizzle {
@@ -417,7 +413,11 @@ fn build_knip_json(
     )
 }
 
-fn build_pnpm_workspace_yaml(is_monorepo: bool, catalog: &BTreeMap<String, String>) -> String {
+fn build_pnpm_workspace_yaml(
+    is_monorepo: bool,
+    with_contracts: bool,
+    catalog: &BTreeMap<String, String>,
+) -> String {
     let mut lines = Vec::new();
     if is_monorepo {
         lines.extend([
@@ -437,6 +437,11 @@ fn build_pnpm_workspace_yaml(is_monorepo: bool, catalog: &BTreeMap<String, Strin
         "  lefthook: true".to_owned(),
         "  sharp: true".to_owned(),
         "  \"@parcel/watcher\": true".to_owned(),
+    ]);
+    if with_contracts {
+        lines.push("  esbuild: true".to_owned());
+    }
+    lines.extend([
         String::new(),
         "# pnpm 12 native skills: configure `skills.dirs: [\".agents/skills\"]` globally in"
             .to_owned(),

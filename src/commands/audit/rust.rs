@@ -12,6 +12,10 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
     let root_cargo = fs::read_to_string(&root_cargo_path).unwrap_or_default();
 
     let member_dirs = resolve_cargo_workspace_members(project_root, rust_root, &root_cargo);
+    let is_workspace = root_cargo
+        .parse::<toml::Value>()
+        .ok()
+        .is_some_and(|v| v.get("workspace").is_some());
     let workspace_has_2024 = root_cargo
         .parse::<toml::Value>()
         .ok()
@@ -27,6 +31,11 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
     let mut combined = root_cargo;
     let edition_re = Regex::new(r#"edition\s*=\s*"2024""#).ok();
     let edition_ws_re = Regex::new(r"edition\.workspace\s*=\s*true").ok();
+    let lints_ws_re = Regex::new(
+        r"(?m)(^\s*\[lints\]\s*\n\s*workspace\s*=\s*true|^\s*lints\.workspace\s*=\s*true)",
+    )
+    .ok();
+    let member_lints_re = Regex::new(r"(?m)^\s*\[lints\.(rust|clippy)\]").ok();
     let unsafe_forbid_re = Regex::new(r#"unsafe_code\s*=\s*"forbid""#).ok();
     let unsafe_deny_re = Regex::new(r#"unsafe_code\s*=\s*"deny""#).ok();
     let undoc_unsafe_re = Regex::new(r#"undocumented_unsafe_blocks\s*=\s*"deny""#).ok();
@@ -37,6 +46,23 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
         let member_cargo = fs::read_to_string(&member_cargo_path).unwrap_or_default();
         combined.push('\n');
         combined.push_str(&member_cargo);
+
+        if is_workspace
+            && member_cargo_path != root_cargo_path
+            && !lints_ws_re
+                .as_ref()
+                .is_some_and(|re| re.is_match(&member_cargo))
+            && !member_lints_re
+                .as_ref()
+                .is_some_and(|re| re.is_match(&member_cargo))
+        {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Recommended,
+                category: "rust".to_owned(),
+                message: "Workspace member crate does not inherit workspace lints (`[lints] workspace = true`) or declare `[lints.rust]` / `[lints.clippy]`.".to_owned(),
+                file: Some(rel_str(project_root, &member_cargo_path)),
+            });
+        }
 
         if unsafe_deny_re
             .as_ref()
@@ -127,7 +153,10 @@ fn audit_unsafe_safety_comments(
     if !src_dir.is_dir() {
         return;
     }
-    let Ok(unsafe_block_re) = Regex::new(r"\bunsafe\s*\{") else {
+    let (Ok(unsafe_block_re), Ok(safety_re)) = (
+        Regex::new(r"\bunsafe\s*\{"),
+        Regex::new(r"(?i)//\s*safety:"),
+    ) else {
         return;
     };
 
@@ -155,7 +184,7 @@ fn audit_unsafe_safety_comments(
                     let t = prev.trim();
                     t.is_empty() || t.starts_with("//")
                 })
-                .any(|prev| prev.contains("// SAFETY:"));
+                .any(|prev| safety_re.is_match(prev));
             if !has_safety {
                 findings.push(AuditFinding {
                     severity: AuditSeverity::Recommended,

@@ -33,7 +33,7 @@ This document tracks planned stacks, capabilities, and Antigravity-native workfl
 
 ## Milestone 2 — Polyglot Contracts & Local Dev Composition *(Shipped in v2.3.0)*
 
-- **Build-Time OpenAPI → TypeScript Contracts (`packages/contracts/`):** *(Shipped in v2.3.0 — `services/api` pure `openapi_spec()` + `src/bin/export_openapi.rs` zero-DB export, `packages/contracts/` with `openapi-typescript` + `openapi-fetch`, `--contracts` flag, and `mold add contracts`.)*
+- **Build-Time OpenAPI → TypeScript Contracts (`packages/contracts/`):** *(Shipped in v2.3.0; migrated to Orval in v2.3.1 — `services/api` pure `openapi_spec()` + `src/bin/export_openapi.rs` zero-DB export, `packages/contracts/` with Orval native Fetch client + 100% TypeScript 7 Go native, `--contracts` flag, and `mold add contracts`.)*
 - **Opt-In Local Dev Compose (`mold add compose`):** *(Shipped in v2.3.0 — canonical `compose.yaml` with pinned Postgres 17 + optional `--redis` Valkey 8, native healthchecks, `.env.example`, and `mold audit` hygiene checks.)*
 - **Automated Repo Upgrades (`mold upgrade` / `mold sync-harness`):** *(Shipped in v2.2.0 — non-destructive `.agents/hooks.json`, `.prototools`, `.moon/toolchains.yml`, `.moon/tasks/*.yml`, `--cleanup-legacy`, and `--catalog` sync with `--dry-run`.)*
 

@@ -40,7 +40,7 @@
   - Enforce `typescript/consistent-type-definitions: ["error", "type"]` (disabled for `**/*.d.ts`) and `typescript/explicit-module-boundary-types` on public boundaries (`**/src/domain/**/*.ts`, `**/src/lib/**/*.ts`, `**/src/features/*/queries.ts`, `**/src/features/*/actions.ts`).
   - Enforce `jsx-a11y`, `import/no-cycle`, `no-console`, `node/no-process-env` (off in `**/src/env/**/*.ts`, root `*.config.{ts,mjs,js}`, `scripts/**/*`, and `e2e/**/*.{ts,tsx}`), `no-script-url`, and `react/jsx-no-script-url`.
   - Keep `no-restricted-imports` strictly to **installed** packages (`next/router`, `next/head`, `foxact` / `foxact/*`) plus `**/src/domain/**/*.ts` purity (never bloat `.oxlintrc.json` with uninstalled libraries).
-  - Ignore `.next/**`, `out/**`, `coverage/**`, `next-env.d.ts`, `.agents/skills/**`, and `**/packages/contracts/src/schema.d.ts`.
+  - Ignore `.next/**`, `out/**`, `coverage/**`, `next-env.d.ts`, `.agents/skills/**`, and `**/packages/contracts/src/generated.ts` (in both `.oxlintrc.json` and `oxfmt.config.ts`).
   - Enforce zero escapes via Oxlint: `typescript/no-explicit-any` plus all 5 type-aware `typescript/no-unsafe-*` rules (`argument`, `assignment`, `call`, `member-access`, `return`), no `!`, no `@ts-ignore`, and no uncommented disables. Parse untrusted data (`JSON.parse`, `response.json()`) as `unknown` and narrow with Zod 4 or type guards.
 - **Vitest:** Set `restoreMocks: true` in `vitest.config.ts` so spies/mocks never leak across tests.
 - **Formatter:** `oxfmt` configured in `oxfmt.config.ts` (never CLI formatting flags).

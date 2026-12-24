@@ -39,8 +39,7 @@
     { "name": "vitest", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Unit/component/integration test runner" },
     { "name": "@playwright/test", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "E2E against next build && next start" },
     { "name": "@axe-core/playwright", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Automated Playwright accessibility assertions" },
-    { "name": "openapi-typescript", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Build-time OpenAPI -> TypeScript schema generator for packages/contracts/ (scoped to TS 5.9 inside packages/contracts until TS 7 AST support ships)" },
-    { "name": "openapi-fetch", "distTags": ["latest"], "pinnedUnstable": true, "checkPnpmSkills": false, "notes": "Typed fetch client paired with openapi-typescript; pin exactly while 0.x" },
+    { "name": "orval", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Build-time OpenAPI -> TypeScript native Fetch client generator for packages/contracts/ (100% TypeScript 7 Go native, zero runtime deps)" },
     { "name": "knip", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Dead-code/unused-export/dependency gate" },
     { "name": "lefthook", "distTags": ["latest"], "pinnedUnstable": false, "checkPnpmSkills": false, "notes": "Git hooks for JS/TS repos" }
   ],
@@ -119,6 +118,8 @@
     { "id": "zod-llms", "url": "https://zod.dev/llms.txt", "kind": "text" },
     { "id": "vitest-llms", "url": "https://vitest.dev/llms.txt", "kind": "text" },
     { "id": "vitest-writing-tests-with-ai", "url": "https://vitest.dev/guide/learn/writing-tests-with-ai.md", "kind": "markdown" },
+    { "id": "orval-llms", "url": "https://orval.dev/llms.txt", "kind": "text" },
+    { "id": "orval-fetch", "url": "https://orval.dev/docs/guides/fetch.md", "kind": "markdown" },
     { "id": "playwright-cli-skills", "url": "https://playwright.dev/agent-cli/skills", "kind": "html" },
     { "id": "playwright-agents", "url": "https://playwright.dev/docs/test-agents", "kind": "html" },
     { "id": "lefthook-llms", "url": "https://lefthook.dev/llms.txt", "kind": "text" }

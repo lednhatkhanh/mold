@@ -75,7 +75,7 @@ pub(super) fn audit_harness(
                 severity: AuditSeverity::Hygiene,
                 category: "harness".to_owned(),
                 message: format!(
-                    "Non-Antigravity agent artifact `{stray}` detected. Mold v2.2 is Antigravity-only; remove unless intentionally needed."
+                    "Non-Antigravity agent artifact `{stray}` detected. Mold v2.3 is Antigravity-only; remove unless intentionally needed."
                 ),
                 file: Some((*stray).to_owned()),
             });
@@ -259,11 +259,7 @@ fn audit_compose(project_root: &Path, findings: &mut Vec<AuditFinding>) {
             }
             if let Some(img) = trimmed.strip_prefix("image:") {
                 let tag_spec = img.trim().trim_matches('"').trim_matches('\'');
-                let has_pinned_tag = tag_spec.contains('@')
-                    || tag_spec
-                        .rsplit_once(':')
-                        .is_some_and(|(_, tag)| !tag.is_empty() && tag != "latest");
-                if !has_pinned_tag {
+                if !compose_image_has_pinned_tag(tag_spec) {
                     findings.push(AuditFinding {
                         severity: AuditSeverity::Recommended,
                         category: "compose".to_owned(),
@@ -279,6 +275,29 @@ fn audit_compose(project_root: &Path, findings: &mut Vec<AuditFinding>) {
     if let Some(svc) = current_service.take() {
         check_service(&svc, service_has_healthcheck, findings);
     }
+}
+
+/// Checks whether a Docker image reference has a pinned digest or non-`latest` tag,
+/// ignoring registry host ports (`localhost:5000/img`) and inspecting `${VAR:-default}` fallbacks.
+fn compose_image_has_pinned_tag(image_ref: &str) -> bool {
+    if image_ref.contains('@') {
+        return true;
+    }
+    let last_segment = image_ref.rsplit('/').next().unwrap_or(image_ref);
+    let Some((_, raw_tag)) = last_segment.split_once(':') else {
+        return false;
+    };
+    let resolved = if let Some(inner) = raw_tag.strip_prefix("${").and_then(|s| s.strip_suffix('}'))
+    {
+        if let Some((_, default_val)) = inner.split_once(":-").or_else(|| inner.split_once('-')) {
+            default_val
+        } else {
+            return true;
+        }
+    } else {
+        raw_tag
+    };
+    !resolved.is_empty() && resolved != "latest"
 }
 
 fn audit_hooks(project_root: &Path, findings: &mut Vec<AuditFinding>) {

@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.3.1] — 2026-12-24
+
+### Changed
+- **Replaced maintenance-mode `openapi-typescript` + `openapi-fetch` with Orval (`^8.55.0`, native Fetch client):**
+  - Eliminated the `typescript: "^5.9.3"` workaround inside `packages/contracts/` so 100% of every workspace uses the default official **TypeScript 7 (TypeScript Go)** compiler (`typescript: "catalog:"`), with zero runtime dependencies in `packages/contracts/` and explicit `.ts` imports (`import { apiFetch } from './fetcher.ts'`).
+  - Added `orval`, `orval-llms` (`https://orval.dev/llms.txt`), and `orval-fetch` to `sources.json`, refreshed `baseline.json` to the latest mature upstream versions (`thiserror` `2.0.24`, `uuid` `1.30.0`, `orval` `8.55.0`, plus updated skill repo SHAs and doc hashes while respecting the 24h quarantine window), and flagged maintenance-mode `openapi-typescript`/`openapi-fetch` in `mold audit`.
+  - Added `esbuild: true` to `pnpm-workspace.yaml` `allowBuilds` only when `contracts` is active.
+
+### Fixed
+- **Moon `typescript.yml` `lint` race with `contracts:generate`:** Added `deps: ["^:build"]` to `lint` in `.moon/tasks/typescript.yml` so `api:export-openapi` → `contracts:generate` always completes before type-aware `oxlint` runs in downstream packages.
+- **Post-codegen `oxfmt --check` failure on generated contracts:** Added `**/packages/contracts/src/generated.ts` to `ignorePatterns` in both `.oxlintrc.json.tmpl` and `oxfmt.config.ts.tmpl` (and auto-patched both in `mold add contracts`).
+- **Monorepo Rust `services/api/Dockerfile` & Cargo workspace MSRV warning:**
+  - Updated `build_rust_dockerfile` to pass `--bin <crate_name>` (skipping `export_openapi` in production container builds) and made monorepo `services/api/Dockerfile` workspace-aware (`COPY Cargo.toml Cargo.lock* ./` + `COPY services/api ./services/api` + `-p <crate_name> --bin <crate_name>`).
+  - Emitted `[workspace.package]` (`edition` + `rust-version`) in root `Cargo.toml` and inherited `edition.workspace = true` / `rust-version.workspace = true` in `services/api/Cargo.toml`, eliminating `warning: unused field rust-version in workspace.package` under Moon's `addMsrvConstraint: true`.
+- **`PreToolUse` (`mold hook pre-tool`) parser hardening:** Added recursive `sh -c`/`bash -c`/`zsh -c` unwrapping, quote-aware segment splitting & multi-word literal masking (eliminating false positives on `git commit -m "a && terraform destroy"`), env-prefix / `sudo` / `env` / `command` wrapper stripping, combined short-flag cluster detection (`-uf`, `-vf`, `--force-if-includes`), and unquoted `teardown.sh` path matching.
+- **`mold add` mid-project promotion edge cases:**
+  - `mold add contracts` now backfills `services/api/src/bin/export_openapi.rs`, upgrades unmodified pre-v2.3 `services/api/src/openapi.rs` to expose `openapi_spec()`, ensures `"packages/*"` and `allowBuilds.esbuild: true` in `pnpm-workspace.yaml`, and patches `.oxlintrc.json` + `oxfmt.config.ts`.
+  - `mold add compose --redis` now non-destructively splices Valkey `cache:` + `valkeydata:` into an existing Postgres-only `compose.yaml` and appends `REDIS_PORT`/`REDIS_URL` to `.env.example` without clobbering custom user vars.
+- **`mold upgrade` preserves custom user hooks in `.agents/hooks.json`:** Merges Mold's 3 managed hook entries into existing `.agents/hooks.json` while keeping any custom team hooks intact.
+- **`mold audit` accuracy improvements:**
+  - Added JSONC comment + trailing-comma support in `read_json` (`tsconfig.json` and `.oxlintrc.json` with comments no longer false-positive or skip checks).
+  - Verified every Cargo workspace member inherits `[lints] workspace = true` or declares `[lints.rust]` / `[lints.clippy]`, and matched `// SAFETY:` case-insensitively to align with Clippy.
+  - Fixed Compose image tag validation to ignore registry ports (`localhost:5000/postgres`) and inspect `${VAR:-default}` fallbacks (`${TAG:-latest}`).
+
+### Hygiene & Verification
+- Swept all remaining stale `v2.2` strings to `v2.3`, added a concise `compose.yaml` section in composed `AGENTS.md`, added `yml,yaml` to `lefthook.yml.tmpl` pre-commit format globs, and removed 4 dead legacy templates (`Dockerfile.tmpl`, `knip.json.tmpl`, `pnpm-workspace.yaml.tmpl`, `src-starters/app-layout.tsx`).
+- Strengthened `mold smoke-test` Matrix `[4/4]` to import and call Orval-generated `liveness({ baseUrl })` inside `apps/web/src/lib/api.ts` through `moon run web:verify-fast`, `moon run web:build`, post-codegen `pnpm exec oxfmt --check`, and zero-warning `moon run api:build`.
+
+---
+
 ## [2.3.0] — 2026-12-24
 
 ### Added

@@ -374,7 +374,11 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
             ".moon",
             "apps/web/moon.yml",
             "services/api/moon.yml",
+            "packages/contracts/moon.yml",
+            "packages/contracts/orval.config.ts",
+            "packages/contracts/src/fetcher.ts",
             "infra/gcp/moon.yml",
+            "compose.yaml",
             "oxfmt.config.ts",
             "pnpm-workspace.yaml",
             "lefthook.yml",
@@ -389,18 +393,57 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
         &["exec", "knip"],
         &mono_dir,
     )?;
+    // Exercise a real consumer of @mold-smoke-mono/contracts inside apps/web to prove
+    // Moon task ordering (`web:lint` waits for `contracts:generate`), `oxlint --type-aware`
+    // (`no-unsafe-*`), `tsc --noEmit` (TypeScript 7 Go), `next build`, and post-codegen `oxfmt --check`.
+    fs::write(
+        mono_dir.join("apps/web/src/lib/api.ts"),
+        "import { liveness } from \"@mold-smoke-mono/contracts\";\n\nexport async function fetchLiveness(baseUrl: string): Promise<string> {\n  const res = await liveness({ baseUrl });\n  return res.data.status;\n}\n",
+    )?;
     run_step(
-        "Moon web:verify-fast execution",
+        "Moon web:verify-fast execution (with real Orval contracts consumer)",
         moon_bin.to_string_lossy().as_ref(),
         &["run", "web:verify-fast"],
         &mono_dir,
     )?;
     run_step(
-        "Moon contracts:generate & contracts:typecheck (zero-DB OpenAPI -> TS)",
+        "Moon web:build execution (Next.js production build with contracts)",
+        moon_bin.to_string_lossy().as_ref(),
+        &["run", "web:build"],
+        &mono_dir,
+    )?;
+    run_step(
+        "Moon contracts:typecheck (TypeScript 7 Go, zero TS5 shim)",
         moon_bin.to_string_lossy().as_ref(),
         &["run", "contracts:typecheck"],
         &mono_dir,
     )?;
+    run_step(
+        "Post-codegen format check (generated.ts must stay ignored by oxfmt)",
+        "pnpm",
+        &["exec", "oxfmt", "--check"],
+        &mono_dir,
+    )?;
+    let api_build_out = Command::new(&moon_bin)
+        .args(["run", "api:build"])
+        .current_dir(&mono_dir)
+        .output()
+        .context("running moon run api:build")?;
+    if !api_build_out.status.success() {
+        bail!(
+            "moon run api:build failed:\n{}{}",
+            String::from_utf8_lossy(&api_build_out.stdout),
+            String::from_utf8_lossy(&api_build_out.stderr)
+        );
+    }
+    let api_build_combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&api_build_out.stdout),
+        String::from_utf8_lossy(&api_build_out.stderr)
+    );
+    if api_build_combined.contains("unused field `rust-version`") {
+        bail!("Expected zero Cargo workspace rust-version warnings:\n{api_build_combined}");
+    }
     // Stub project debug-task skill since smoke-test runs with skills: false (offline).
     let debug_task_dir = mono_dir.join(".agents/skills/debug-task");
     fs::create_dir_all(&debug_task_dir)?;

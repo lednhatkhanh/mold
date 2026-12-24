@@ -94,7 +94,7 @@ pub fn run(mold_root: &Path, args: &ScaffoldArgs) -> Result<()> {
     Ok(())
 }
 
-/// Scaffolds a Mold v2.2 project deterministically.
+/// Scaffolds a Mold v2.3 project deterministically.
 ///
 /// # Errors
 ///

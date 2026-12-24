@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T16:39:35.079361Z",
+  "generatedAt": "2026-12-24T12:56:21.081945Z",
   "nodeLts": {
     "url": "https://nodejs.org/dist/index.json",
     "version": "v26.15.1",
@@ -159,18 +159,11 @@
       },
       "pnpmSkills": []
     },
-    "openapi-fetch": {
-      "name": "openapi-fetch",
-      "pinnedUnstable": true,
-      "versions": {
-        "latest": "0.17.0"
-      }
-    },
-    "openapi-typescript": {
-      "name": "openapi-typescript",
+    "orval": {
+      "name": "orval",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "7.13.0"
+        "latest": "8.55.0"
       }
     },
     "oxfmt": {
@@ -316,7 +309,7 @@
     },
     "thiserror": {
       "name": "thiserror",
-      "version": "2.0.21"
+      "version": "2.0.24"
     },
     "tokio": {
       "name": "tokio",
@@ -355,7 +348,7 @@
     },
     "uuid": {
       "name": "uuid",
-      "version": "1.29.3"
+      "version": "1.30.0"
     }
   },
   "docs": {
@@ -371,14 +364,14 @@
       "url": "https://better-auth.com/docs/ai-resources/mcp",
       "status": 200,
       "lastUpdated": null,
-      "hash": "d93c3bd6574f3412"
+      "hash": "73c00a1e39e41980"
     },
     "better-auth-skills": {
       "id": "better-auth-skills",
       "url": "https://better-auth.com/docs/ai-resources/skills",
       "status": 200,
       "lastUpdated": null,
-      "hash": "860f38132fd63ead"
+      "hash": "e06952fe15ec4c80"
     },
     "blessed-crates": {
       "id": "blessed-crates",
@@ -518,14 +511,14 @@
       "url": "https://next-safe-action.dev/llms.txt",
       "status": 200,
       "lastUpdated": null,
-      "hash": "7e1c68eeb1ee4232"
+      "hash": "8b84930f5058a981"
     },
     "next-safe-action-skills": {
       "id": "next-safe-action-skills",
       "url": "https://next-safe-action.dev/docs/ai-skills",
       "status": 200,
       "lastUpdated": null,
-      "hash": "24f0d5d6142afe3e"
+      "hash": "64fb484d5a07028d"
     },
     "nextjs-agent-rules": {
       "id": "nextjs-agent-rules",
@@ -582,6 +575,20 @@
       "status": 200,
       "lastUpdated": null,
       "hash": "0364ffaccc0a2e30"
+    },
+    "orval-fetch": {
+      "id": "orval-fetch",
+      "url": "https://orval.dev/docs/guides/fetch.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "17a91787a0a86932"
+    },
+    "orval-llms": {
+      "id": "orval-llms",
+      "url": "https://orval.dev/llms.txt",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "da763936bb4cb88d"
     },
     "oxc-coding-agents": {
       "id": "oxc-coding-agents",
@@ -721,7 +728,7 @@
       "url": "https://zod.dev/llms.txt",
       "status": 200,
       "lastUpdated": null,
-      "hash": "f032836d3ad03d07"
+      "hash": "6d5a6ddde814bddd"
     }
   },
   "skillRepos": {
@@ -734,14 +741,14 @@
     "es-toolkit": {
       "id": "es-toolkit",
       "githubRepo": "toss/es-toolkit",
-      "headSha": "94e87240ab44",
-      "committedAt": "2026-12-23T02:33:56Z"
+      "headSha": "e37c4e762966",
+      "committedAt": "2026-12-24T00:27:25Z"
     },
     "moon-debug-task": {
       "id": "moon-debug-task",
       "githubRepo": "moonrepo/moon",
-      "headSha": "b6bdeea578fe",
-      "committedAt": "2026-12-22T06:24:48Z"
+      "headSha": "c9320593cd79",
+      "committedAt": "2026-12-23T21:28:26Z"
     },
     "next-safe-action": {
       "id": "next-safe-action",
