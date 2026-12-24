@@ -34,14 +34,15 @@
 ## Linter & Formatter (Oxc)
 
 - **Linter:** `oxlint --type-aware --deny-warnings --format=agent` with `oxlint-tsgolint` and `@shadcn/lint` loaded via `jsPlugins`.
-  - Enable `plugins`: `typescript`, `react`, `nextjs`, `jsx-a11y`, `unicorn`, `import`, `node`, `oxc` (plus `vitest` on `**/*.test.{ts,tsx}` with `vitest/no-disabled-tests` and `vitest/no-focused-tests`).
+  - Enable `plugins`: `typescript`, `react`, `nextjs`, `jsx-a11y`, `unicorn`, `import`, `node`, `oxc` (plus `vitest` on `**/*.test.{ts,tsx}` with `vitest/no-disabled-tests`, `vitest/no-focused-tests`, `vitest/no-commented-out-tests`, `vitest/no-identical-title`, `vitest/no-import-node-test`, `vitest/consistent-vitest-vi`, `vitest/prefer-import-in-mock`, `vitest/prefer-spy-on`, and `vitest/no-duplicate-hooks`).
   - Set `categories: { correctness: "error" }`, `options: { typeAware: true, reportUnusedDisableDirectives: "error" }`, and `settings.shadcn.ui: "#/components/ui"`.
   - Enforce `unicorn/filename-case: ["error", { "case": "kebabCase" }]` and `unicorn/no-abusive-eslint-disable`.
   - Enforce `typescript/consistent-type-definitions: ["error", "type"]` (disabled for `**/*.d.ts`) and `typescript/explicit-module-boundary-types` on public boundaries (`**/src/domain/**/*.ts`, `**/src/lib/**/*.ts`, `**/src/features/*/queries.ts`, `**/src/features/*/actions.ts`).
   - Enforce `jsx-a11y`, `import/no-cycle`, `no-console`, `node/no-process-env` (off in `**/src/env/**/*.ts`, root `*.config.{ts,mjs,js}`, `scripts/**/*`, and `e2e/**/*.{ts,tsx}`), `no-script-url`, and `react/jsx-no-script-url`.
   - Keep `no-restricted-imports` strictly to **installed** packages (`next/router`, `next/head`, `foxact` / `foxact/*`) plus `**/src/domain/**/*.ts` purity (never bloat `.oxlintrc.json` with uninstalled libraries).
-  - Ignore `.next/**`, `out/**`, `coverage/**`, `next-env.d.ts`, and `.agents/skills/**`.
-  - Enforce zero escapes via Oxlint: no `any`, `!`, `@ts-ignore`, or uncommented disables.
+  - Ignore `.next/**`, `out/**`, `coverage/**`, `next-env.d.ts`, `.agents/skills/**`, and `**/packages/contracts/src/schema.d.ts`.
+  - Enforce zero escapes via Oxlint: `typescript/no-explicit-any` plus all 5 type-aware `typescript/no-unsafe-*` rules (`argument`, `assignment`, `call`, `member-access`, `return`), no `!`, no `@ts-ignore`, and no uncommented disables. Parse untrusted data (`JSON.parse`, `response.json()`) as `unknown` and narrow with Zod 4 or type guards.
+- **Vitest:** Set `restoreMocks: true` in `vitest.config.ts` so spies/mocks never leak across tests.
 - **Formatter:** `oxfmt` configured in `oxfmt.config.ts` (never CLI formatting flags).
   - Enable `sortImports`.
   - Enable `sortTailwindcss` with `stylesheet: "src/app/globals.css"` and `functions: ["cn"]`.

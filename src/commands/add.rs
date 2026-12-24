@@ -16,8 +16,8 @@ use crate::commands::check_skills::scan_skills;
 use crate::commands::check_upstream::PortableBaseline;
 use crate::commands::scaffold::{
     FileMode, RustScaffoldSpec, TemplateWriter, WriteMode, build_app_layout_tsx,
-    build_rust_crate_cargo_toml, pkg_version_spec, resolve_project_name, scaffold_terraform,
-    write_rust_sources,
+    build_rust_crate_cargo_toml, pkg_version_spec, resolve_project_name, scaffold_compose,
+    scaffold_contracts, scaffold_terraform, set_safety_guard_enabled, write_rust_sources,
 };
 
 /// Runs `mold add <capabilities...>`.
@@ -43,7 +43,12 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
         root.clone()
     };
 
-    let project_name = resolve_project_name(&root, None);
+    let project_name = fs::read_to_string(root.join("package.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.get("name").and_then(Value::as_str).map(str::to_owned))
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| resolve_project_name(&root, None));
     let mut writer = TemplateWriter::new(WriteMode::from_force(args.force));
     let mut skill_cmds = Vec::new();
     let mut needs_pnpm_install = false;
@@ -202,6 +207,35 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
                     ensure_knip_root_ignore_binary(&root, "terraform")?;
                 }
             }
+            Capability::Contracts => {
+                if !is_monorepo
+                    || !root.join("apps/web/package.json").is_file()
+                    || !root.join("services/api/Cargo.toml").is_file()
+                {
+                    bail!("contracts requires a Moon monorepo with both apps/web and services/api");
+                }
+                scaffold_contracts(&root, &project_name, &baseline, &mut writer)?;
+                needs_pnpm_install = true;
+            }
+            Capability::Compose => {
+                scaffold_compose(&root, &project_name, args.redis, &mut writer)?;
+            }
+            Capability::SafetyHooks => {
+                let init_templates = mold_root.join("skills/mold-init/resources/templates");
+                let hooks_path = root.join(".agents/hooks.json");
+                let base_hooks = if hooks_path.is_file() {
+                    let existing = fs::read_to_string(&hooks_path)?;
+                    if existing.contains("pre-tool-safety-guard") {
+                        existing
+                    } else {
+                        fs::read_to_string(init_templates.join("hooks.json.tmpl"))?
+                    }
+                } else {
+                    fs::read_to_string(init_templates.join("hooks.json.tmpl"))?
+                };
+                let updated = set_safety_guard_enabled(&base_hooks, true);
+                writer.write_rendered_force(&hooks_path, &updated, FileMode::Regular)?;
+            }
         }
     }
 
@@ -250,6 +284,7 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
             is_monorepo,
             with_db: has_db,
             with_cache: has_cache,
+            with_contracts: root.join("packages/contracts/package.json").is_file(),
             replacements: &replacements,
         };
         let next_cargo = build_rust_crate_cargo_toml(&rust_spec);
@@ -472,6 +507,10 @@ mod tests {
                 rust_db: false,
                 rust_cache: false,
                 terraform: false,
+                contracts: false,
+                compose: false,
+                redis: false,
+                safety_hooks: false,
                 no_ui_starters: false,
                 force: true,
                 install: false,
@@ -488,6 +527,7 @@ mod tests {
                 Capability::Drizzle,
                 Capability::Auth,
             ],
+            redis: false,
             force: false,
             install: false,
         };
@@ -530,6 +570,10 @@ mod tests {
                 rust_db: false,
                 rust_cache: false,
                 terraform: false,
+                contracts: false,
+                compose: false,
+                redis: false,
+                safety_hooks: false,
                 no_ui_starters: false,
                 force: true,
                 install: false,
@@ -544,6 +588,7 @@ mod tests {
             &AddArgs {
                 target: root.to_path_buf(),
                 capabilities: vec![Capability::Nuqs],
+                redis: false,
                 force: false,
                 install: false,
             },
@@ -560,6 +605,7 @@ mod tests {
                     Capability::RustCache,
                     Capability::Terraform,
                 ],
+                redis: false,
                 force: true,
                 install: false,
             },
@@ -573,5 +619,75 @@ mod tests {
         let tf_vars =
             fs::read_to_string(root.join("infra/gcp/variables.tf")).expect("tf variables");
         assert!(tf_vars.contains("default     = true"));
+    }
+
+    #[test]
+    fn promotes_contracts_compose_and_safety_hooks_in_monorepo() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        scaffold_project(
+            &mold_root(),
+            &ScaffoldArgs {
+                target: root.to_path_buf(),
+                name: Some("mono-app".to_owned()),
+                topology: Topology::Monorepo,
+                stacks: vec![Stack::Nextjs, Stack::Rust],
+                nuqs: true,
+                drizzle: false,
+                auth: false,
+                query: false,
+                rust_db: false,
+                rust_cache: false,
+                terraform: false,
+                contracts: false,
+                compose: false,
+                redis: false,
+                safety_hooks: false,
+                no_ui_starters: false,
+                force: true,
+                install: false,
+                skills: false,
+            },
+        )
+        .expect("scaffold monorepo");
+
+        // Disabled by default
+        let hooks_before = fs::read_to_string(root.join(".agents/hooks.json")).expect("hooks");
+        assert!(hooks_before.contains("\"enabled\": false"));
+
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![
+                    Capability::Contracts,
+                    Capability::Compose,
+                    Capability::SafetyHooks,
+                ],
+                redis: true,
+                force: false,
+                install: false,
+            },
+        )
+        .expect("add contracts/compose/safety-hooks");
+
+        assert!(root.join("packages/contracts/src/client.ts").is_file());
+        assert!(root.join("packages/contracts/moon.yml").is_file());
+        assert!(
+            fs::read_to_string(root.join("services/api/moon.yml"))
+                .expect("api moon")
+                .contains("export-openapi:")
+        );
+        assert!(
+            fs::read_to_string(root.join("apps/web/package.json"))
+                .expect("web pkg")
+                .contains("\"@mono-app/contracts\": \"workspace:*\"")
+        );
+        let compose = fs::read_to_string(root.join("compose.yaml")).expect("compose");
+        assert!(compose.contains("postgres:17-alpine"));
+        assert!(compose.contains("valkey/valkey:8-alpine"));
+        let hooks_after = fs::read_to_string(root.join(".agents/hooks.json")).expect("hooks after");
+        assert!(hooks_after.contains("\"enabled\": true"));
     }
 }

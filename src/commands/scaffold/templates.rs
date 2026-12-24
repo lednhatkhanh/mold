@@ -261,6 +261,35 @@ pub fn write_rendered(
     Ok(())
 }
 
+/// Returns `true` if `.agents/hooks.json` has `"pre-tool-safety-guard"` enabled.
+#[must_use]
+pub fn is_safety_guard_enabled(raw: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return false;
+    };
+    val.get("pre-tool-safety-guard")
+        .and_then(|g| g.get("enabled"))
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+}
+
+/// Sets `"enabled"` on `"pre-tool-safety-guard"` in a rendered `hooks.json` string.
+#[must_use]
+pub fn set_safety_guard_enabled(raw: &str, enabled: bool) -> String {
+    let Ok(mut val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return raw.to_owned();
+    };
+    if let Some(guard) = val
+        .get_mut("pre-tool-safety-guard")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        guard.insert("enabled".to_owned(), serde_json::Value::Bool(enabled));
+    }
+    serde_json::to_string_pretty(&val)
+        .map(|s| format!("{s}\n"))
+        .unwrap_or_else(|_| raw.to_owned())
+}
+
 pub(super) fn compose_agents_md(
     args: &ScaffoldArgs,
     stacks: &[Stack],
@@ -332,7 +361,7 @@ pub(super) fn compose_agents_md(
                 "\n- **Cache:** `moka::future::Cache` in `AppState` with explicit capacity & TTL.",
             );
         }
-        rust_sec.push_str("\n- **Lint & safety hygiene:** Zero `unwrap()` outside tests, zero `print!`/`dbg!`/`todo!` in app code, `unsafe_code = \"forbid\"`, and `cargo deny check` via `deny.toml` (wired into Moon `backend` `:verify-fast`). Reuse global `rust-best-practices` and `rust-review` skills.");
+        rust_sec.push_str("\n- **Lint & safety hygiene:** Zero `unwrap()` outside tests, zero `print!`/`dbg!`/`todo!` in app code, `unsafe_code = \"forbid\"` (if FFI/low-level work requires `unsafe`, relax only that crate to `\"deny\"`, keep one op per block, and explain invariants with `// SAFETY:`), and `cargo deny check` via `deny.toml` (wired into Moon `backend` `:verify-fast`). Reuse global `rust-best-practices` and `rust-review` skills.");
         if has_moon {
             rust_sec.push_str("\n- **Multi-crate workspaces (`crates/*`):** Tag library crates `layer: \"library\"` + `tags: [\"shared-rust\"]` and runnable services `layer: \"application\"` + `tags: [\"backend\"]` (`.moon/tasks/rust.yml` uses `mutex: \"cargo-target\"` and auto-prefers `cargo-nextest` when installed).");
         }
@@ -347,7 +376,7 @@ pub(super) fn compose_agents_md(
 
     // Progressive mid-project capability escalation table
     sections.push(
-        "\n## Progressive Capability Escalation (Mold)\nWhen a new feature requires an opt-in capability not yet wired into this repo, confirm briefly and run `~/.gemini/config/plugins/mold/bin/mold add <capability> --target . --install` instead of hand-assembling boilerplate:\n- `nuqs` — URL search-param state (`NuqsAdapter`)\n- `drizzle` / `auth` / `query` — Next.js Postgres ORM, Better Auth, TanStack Query v5\n- `rust-db` / `rust-cache` — Rust `sqlx` + `jiff-sqlx` + Testcontainers Postgres / `moka` cache\n- `terraform` — GCP Cloud Run v2 + optional Cloud SQL (`infra/gcp/`)".to_owned(),
+        "\n## Progressive Capability Escalation (Mold)\nWhen a new feature requires an opt-in capability not yet wired into this repo, confirm briefly and run `~/.gemini/config/plugins/mold/bin/mold add <capability> --target . --install` instead of hand-assembling boilerplate:\n- `nuqs` — URL search-param state (`NuqsAdapter`)\n- `drizzle` / `auth` / `query` — Next.js Postgres ORM, Better Auth, TanStack Query v5\n- `rust-db` / `rust-cache` — Rust `sqlx` + `jiff-sqlx` + Testcontainers Postgres / `moka` cache\n- `contracts` — Build-time Rust OpenAPI → TypeScript client (`packages/contracts/`)\n- `compose` — Local dev `compose.yaml` (Postgres + optional `--redis` Valkey)\n- `terraform` — GCP Cloud Run v2 + optional Cloud SQL (`infra/gcp/`)\n- `safety-hooks` — Enable opt-in `PreToolUse` destructive-command confirmation guard".to_owned(),
     );
 
     if !has_next {

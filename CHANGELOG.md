@@ -6,6 +6,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.3.0] — 2026-12-24
+
+### Added
+- **Tight TypeScript `any` & Rust `unsafe` lints and audits (zero bloat):**
+  - Added the 5 type-aware `typescript/no-unsafe-*` Oxlint rules (`argument`, `assignment`, `call`, `member-access`, `return`) alongside `typescript/no-explicit-any` in `.oxlintrc.json.tmpl`, plus a single consolidated `mold audit` check verifying they remain enabled.
+  - Added `clippy::undocumented_unsafe_blocks = "deny"` and `clippy::multiple_unsafe_ops_per_block = "deny"` to Mold's own `Cargo.toml` and generated Rust `Cargo.toml` lints (alongside `unsafe_code = "forbid"` and `unsafe_op_in_unsafe_fn = "deny"`).
+  - Updated `mold audit` Rust checks to verify `unsafe_code = "forbid"` (or `"deny"` when justified for FFI, paired with `undocumented_unsafe_blocks = "deny"` and `// SAFETY:` comments on every `unsafe {` block).
+- **Vitest AI testing source, `restoreMocks: true`, & curated Oxlint `vitest` rules:**
+  - Tracked `https://vitest.dev/guide/learn/writing-tests-with-ai.md` in `sources.json` and `baseline.json`.
+  - Enabled `restoreMocks: true` in `vitest.config.ts.tmpl` with a corresponding Hygiene check in `mold audit`.
+  - Added 7 high-signal non-correctness Oxlint `vitest` rules in the `**/*.test.{ts,tsx}` override (`no-commented-out-tests`, `no-identical-title`, `no-import-node-test`, `consistent-vitest-vi`, `prefer-import-in-mock`, `prefer-spy-on`, `no-duplicate-hooks`), omitting noisy style rules.
+  - Documented concise Vitest AI testing conventions in `AGENTS.md.tmpl`, `references/agent-harness.md`, and `references/toolchain.md`.
+- **Milestone 2 — Build-Time OpenAPI → TypeScript Contracts (`packages/contracts/`):**
+  - Extracted pure `openapi_router()` / `openapi_spec()` helpers in Rust `src/openapi.rs` (zero DB/state required) and generated `src/bin/export_openapi.rs` to write `openapi.json` at build/test time.
+  - Added `src/commands/scaffold/contracts.rs`, `--contracts` on `mold init`, and `mold add contracts` for Moon `nextjs,rust` monorepos — generating `packages/contracts/` (`openapi-typescript` + exact-pinned `openapi-fetch` `createApiClient`), `api:export-openapi` in `services/api/moon.yml`, `apps/web` `workspace:*` dep, `knip.json` workspace entry, and `.oxlintrc.json` ignore pattern for `schema.d.ts`.
+  - Tracked `openapi-typescript` and `openapi-fetch` in `sources.json` and `baseline.json`.
+- **Milestone 2 — Opt-In Local Dev Compose (`compose.yaml`):**
+  - Added `src/commands/scaffold/compose.rs`, `--compose` / `--redis` on `mold init`, and `mold add compose [--redis]` — generating canonical `compose.yaml` (pinned `postgres:17-alpine`, optional `valkey/valkey:8-alpine`, native healthchecks, named volumes) and matching `.env.example`.
+  - Added Compose hygiene checks in `mold audit` (flags legacy `docker-compose.y*ml`, `:latest`/untagged images, and missing `healthcheck:` on DB/cache services) and surfaced global `docker-compose-patterns` / `docker-destructive-guardrails` skill reuse.
+- **Milestone 3 — Isolated `mold-auditor` Subagent (`agents/mold-auditor.md`):**
+  - Added a read-only Antigravity plugin subagent that runs `bin/mold audit --project . --json` and performs focused high-judgment reviews across active stacks in a separate context window.
+- **Milestone 3 — Opt-In `PreToolUse` Safety Guardrails (`mold hook pre-tool`):**
+  - Added `HookEvent::PreTool` to the native Rust hook CLI returning strict protojson `{"decision":"ask","reason":"..."}` before destructive commands (`terraform`/`tofu destroy`, `teardown.sh`, `drizzle-kit drop`, `drizzle-kit push --force`, `sqlx migrate revert`/`database drop`/`database reset`, `git push --force`/`-f`/`--force-with-lease`, `git reset --hard`, `docker compose down -v`/`--volumes`, `docker volume rm`/`prune`).
+  - Added `"pre-tool-safety-guard"` (`"enabled": false` by default) to `.agents/hooks.json.tmpl`, opt-in activation via `--safety-hooks` on `mold init` / `mold upgrade` or `mold add safety-hooks`, and preservation of already-enabled guards during `mold upgrade`.
+
+---
+
 ## [2.2.2] — 2026-12-24
 
 ### Fixed

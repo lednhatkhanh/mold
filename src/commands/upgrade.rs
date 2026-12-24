@@ -21,7 +21,7 @@ use crate::commands::check_skills::{
 use crate::commands::check_upstream::PortableBaseline;
 use crate::commands::scaffold::{
     build_moon_toolchains_yml, build_prototools, detect_node_major, detect_pnpm_version,
-    detect_rust_version, pkg_version_spec,
+    detect_rust_version, is_safety_guard_enabled, pkg_version_spec, set_safety_guard_enabled,
 };
 
 /// Classification of a single file operation planned or performed by `mold upgrade`.
@@ -168,8 +168,15 @@ pub fn upgrade_project(mold_root: &Path, args: &UpgradeArgs) -> Result<UpgradeRe
     let init_templates = mold_root.join("skills/mold-init/resources/templates");
     let mut entries = Vec::new();
 
-    // 1. Always sync native Rust Antigravity hooks.json
-    let hooks_content = fs::read_to_string(init_templates.join("hooks.json.tmpl"))?;
+    // 1. Always sync native Rust Antigravity hooks.json (preserving enabled pre-tool-safety-guard)
+    let hooks_raw = fs::read_to_string(init_templates.join("hooks.json.tmpl"))?;
+    let already_enabled = fs::read_to_string(root.join(".agents/hooks.json"))
+        .is_ok_and(|existing| is_safety_guard_enabled(&existing));
+    let hooks_content = if args.safety_hooks || already_enabled {
+        set_safety_guard_enabled(&hooks_raw, true)
+    } else {
+        hooks_raw
+    };
     sync_file(
         &root,
         ".agents/hooks.json",
@@ -596,6 +603,7 @@ mod tests {
                 dry_run: true,
                 catalog: true,
                 cleanup_legacy: true,
+                safety_hooks: false,
             },
         )
         .expect("dry run");
@@ -624,6 +632,7 @@ mod tests {
                 dry_run: false,
                 catalog: true,
                 cleanup_legacy: true,
+                safety_hooks: false,
             },
         )
         .expect("apply");
@@ -669,6 +678,7 @@ mod tests {
                 dry_run: false,
                 catalog: true,
                 cleanup_legacy: true,
+                safety_hooks: false,
             },
         )
         .expect("second");
@@ -777,6 +787,7 @@ mod tests {
                 dry_run: false,
                 catalog: false,
                 cleanup_legacy: true,
+                safety_hooks: false,
             },
         )
         .expect("upgrade cleanup");
@@ -792,5 +803,42 @@ mod tests {
         assert!(updated_lock.contains("\"guide\""));
         assert!(!updated_lock.contains("\"pr-review\""));
         assert!(!updated_lock.contains("\"turborepo\""));
+    }
+
+    #[test]
+    fn upgrade_preserves_enabled_pre_tool_safety_guard() {
+        let mold_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        // Enable via --safety-hooks
+        upgrade_project(
+            &mold_root,
+            &UpgradeArgs {
+                target: root.to_path_buf(),
+                dry_run: false,
+                catalog: false,
+                cleanup_legacy: false,
+                safety_hooks: true,
+            },
+        )
+        .expect("enable safety hooks");
+        let after_enable = fs::read_to_string(root.join(".agents/hooks.json")).expect("hooks");
+        assert!(after_enable.contains("\"enabled\": true"));
+
+        // Plain subsequent upgrade WITHOUT --safety-hooks must preserve enabled: true
+        upgrade_project(
+            &mold_root,
+            &UpgradeArgs {
+                target: root.to_path_buf(),
+                dry_run: false,
+                catalog: false,
+                cleanup_legacy: false,
+                safety_hooks: false,
+            },
+        )
+        .expect("subsequent upgrade");
+        let after_second = fs::read_to_string(root.join(".agents/hooks.json")).expect("hooks 2");
+        assert!(after_second.contains("\"enabled\": true"));
     }
 }

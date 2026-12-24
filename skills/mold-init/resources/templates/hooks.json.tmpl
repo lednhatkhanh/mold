@@ -1,4 +1,19 @@
 {
+  "pre-tool-safety-guard": {
+    "enabled": false,
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -x \"$HOME/.gemini/config/plugins/mold/bin/mold\" ]; then exec \"$HOME/.gemini/config/plugins/mold/bin/mold\" hook pre-tool; elif command -v mold >/dev/null 2>&1; then exec mold hook pre-tool; else printf \"{}\"; fi'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
   "post-edit-mark-dirty": {
     "PostToolUse": [
       {

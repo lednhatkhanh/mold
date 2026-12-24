@@ -30,6 +30,7 @@ struct PostToolUsePayload {
 
 #[derive(Debug, Default, Deserialize)]
 struct ToolCallPayload {
+    name: Option<String>,
     args: Option<ToolCallArgs>,
 }
 
@@ -37,6 +38,20 @@ struct ToolCallPayload {
 struct ToolCallArgs {
     #[serde(rename = "Path")]
     path: Option<String>,
+    #[serde(rename = "CommandLine")]
+    command_line: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PreToolUsePayload {
+    tool_call: Option<ToolCallPayload>,
+}
+
+#[derive(Debug, Serialize)]
+struct PreToolAskOutput<'a> {
+    decision: &'static str,
+    reason: &'a str,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -96,6 +111,20 @@ pub fn run(args: &HookArgs) -> Result<()> {
     let _ = io::stdin().read_to_string(&mut raw);
 
     match args.event {
+        HookEvent::PreTool => match handle_pre_tool(&raw) {
+            Ok(Some(reason)) => {
+                let out = PreToolAskOutput {
+                    decision: "ask",
+                    reason: &reason,
+                };
+                if let Ok(json) = serde_json::to_string(&out) {
+                    print!("{json}");
+                } else {
+                    print!("{{}}");
+                }
+            }
+            Ok(None) | Err(_) => print!("{{}}"),
+        },
         HookEvent::PostEdit => {
             let _ = handle_post_edit(&raw);
             print!("{{}}");
@@ -116,6 +145,107 @@ pub fn run(args: &HookArgs) -> Result<()> {
         },
     }
     Ok(())
+}
+
+fn handle_pre_tool(raw: &str) -> Result<Option<String>> {
+    let payload: PreToolUsePayload = if raw.trim().is_empty() {
+        return Ok(None);
+    } else {
+        serde_json::from_str(raw)?
+    };
+    let Some(tool_call) = payload.tool_call else {
+        return Ok(None);
+    };
+    if tool_call.name.as_deref() != Some("run_command") {
+        return Ok(None);
+    }
+    let Some(cmd) = tool_call.args.and_then(|a| a.command_line) else {
+        return Ok(None);
+    };
+    Ok(match_destructive_command(&cmd).map(str::to_owned))
+}
+
+fn match_destructive_command(cmd: &str) -> Option<&'static str> {
+    // Inspect each shell command segment separated by &&, ||, ;, |, or newline,
+    // skipping pure echo/printf/git commit message segments to avoid false positives.
+    for segment in cmd.split([';', '|', '\n']).flat_map(|s| s.split("&&")) {
+        let trimmed = segment.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with('#')
+            || trimmed.starts_with("echo ")
+            || trimmed.starts_with("printf ")
+            || trimmed.starts_with("git commit ")
+        {
+            continue;
+        }
+        let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+        if tokens.is_empty() {
+            continue;
+        }
+
+        // Infrastructure destruction
+        if (tokens.contains(&"terraform") || tokens.contains(&"tofu"))
+            && tokens.contains(&"destroy")
+        {
+            return Some("Destructive Terraform/OpenTofu destroy requires confirmation.");
+        }
+        if tokens.iter().any(|t| t.ends_with("teardown.sh")) {
+            return Some(
+                "Running teardown.sh deletes cloud infrastructure and requires confirmation.",
+            );
+        }
+
+        // Database destruction
+        if tokens.contains(&"drizzle-kit")
+            && (tokens.contains(&"drop")
+                || (tokens.contains(&"push") && tokens.contains(&"--force")))
+        {
+            return Some("Destructive Drizzle schema operation requires confirmation.");
+        }
+        if tokens.contains(&"sqlx")
+            && ((tokens.contains(&"migrate") && tokens.contains(&"revert"))
+                || (tokens.contains(&"database")
+                    && (tokens.contains(&"drop") || tokens.contains(&"reset"))))
+        {
+            return Some("Destructive SQLx database/migration operation requires confirmation.");
+        }
+
+        // Git history/remote destruction
+        if tokens.first().copied() == Some("git") {
+            if tokens.contains(&"push")
+                && (tokens.contains(&"--force")
+                    || tokens.contains(&"-f")
+                    || tokens.contains(&"--force-with-lease"))
+            {
+                return Some("Force-pushing git history requires confirmation.");
+            }
+            if tokens.contains(&"reset") && tokens.contains(&"--hard") {
+                return Some(
+                    "`git reset --hard` discards uncommitted work and requires confirmation.",
+                );
+            }
+        }
+
+        // Docker Compose / volume data destruction
+        if tokens.first().copied() == Some("docker") {
+            if tokens.windows(2).any(|w| w == ["compose", "down"])
+                && (tokens.contains(&"-v") || tokens.contains(&"--volumes"))
+            {
+                return Some(
+                    "`docker compose down -v` deletes named volumes and requires confirmation.",
+                );
+            }
+            if tokens
+                .windows(2)
+                .any(|w| w == ["volume", "rm"] || w == ["volume", "prune"])
+            {
+                return Some(
+                    "Deleting Docker volumes removes persistent data and requires confirmation.",
+                );
+            }
+        }
+    }
+    None
 }
 
 fn handle_post_edit(raw: &str) -> Result<()> {
@@ -846,5 +976,64 @@ mod tests {
             reason.contains("cargo clippy & unit tests failed"),
             "unexpected failure summary: {reason}"
         );
+    }
+
+    #[test]
+    fn pre_tool_flags_destructive_commands_and_allows_safe_ones() {
+        for destructive in [
+            "terraform destroy",
+            "cd infra/gcp && ./scripts/teardown.sh",
+            "pnpm exec drizzle-kit drop",
+            "pnpm exec drizzle-kit push --force",
+            "sqlx migrate revert",
+            "sqlx database drop -y",
+            "git push --force origin main",
+            "git push -f",
+            "git reset --hard HEAD~1",
+            "docker compose down -v",
+            "docker volume rm pgdata",
+            "docker volume prune -f",
+        ] {
+            let reason = handle_pre_tool(
+                &serde_json::json!({
+                    "toolCall": {
+                        "name": "run_command",
+                        "args": { "CommandLine": destructive }
+                    }
+                })
+                .to_string(),
+            )
+            .expect("pre_tool parse");
+            assert!(
+                reason.is_some(),
+                "expected destructive command to trigger ask: {destructive}"
+            );
+        }
+
+        for safe in [
+            "cargo test --lib",
+            "git status",
+            "git push origin feat/v2.3",
+            "git commit -m \"feat: mention terraform destroy in docs\"",
+            "echo \"docker compose down -v\"",
+            "docker compose down",
+            "terraform plan",
+            "pnpm exec drizzle-kit generate",
+        ] {
+            let reason = handle_pre_tool(
+                &serde_json::json!({
+                    "toolCall": {
+                        "name": "run_command",
+                        "args": { "CommandLine": safe }
+                    }
+                })
+                .to_string(),
+            )
+            .expect("pre_tool parse");
+            assert!(
+                reason.is_none(),
+                "expected safe command to pass silently: {safe}, got {reason:?}"
+            );
+        }
     }
 }

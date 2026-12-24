@@ -23,7 +23,7 @@ This project follows **Mold v2.2** standards (Next.js App Router, TypeScript-onl
 - **Env firewall:** Validate env vars with **Zod 4 directly** in `src/env/server.ts` and `src/env/client.ts` (declare `NEXT_PUBLIC_*` keys in `src/env/env.d.ts` for static dot access). `process.env` is restricted outside `src/env/**`.
 - **Errors:** Use `Result<T, E>` (`#/lib/result.ts`) for expected failures and exhaustive `switch` checks. Prefer discriminated unions over multi-boolean state flags.
 - **Explicit return types:** Annotate return types on exported functions in `src/domain/**`, `src/lib/**`, `queries.ts`, and `actions.ts`.
-- **Zero escapes:** No `any`, `!`, `as unknown as`, `@ts-ignore`, uncommented disables, or `console.*` in `src/**`.
+- **Zero escapes:** No explicit or implicit `any` (`no-unsafe-*` enforced via Oxlint), `!`, `as unknown as`, `@ts-ignore`, uncommented disables, or `console.*` in `src/**`. Parse untrusted inputs (`JSON.parse`, `response.json()`) as `unknown` and narrow with Zod 4 or type guards.
 - **Security:** Enforce authz inside `authedAction` middleware and server queries (never rely on `proxy.ts` alone; `authedAction` fails closed until `mold-add-auth` is wired). Avoid `dangerouslySetInnerHTML`, `eval`, `new Function`, and unvalidated dynamic `href` schemes (enforced by Oxlint).
 
 ## UI, State & Data
@@ -54,6 +54,7 @@ This project follows **Mold v2.2** standards (Next.js App Router, TypeScript-onl
 ## Runtime Debugging & Testing
 
 - **Dev loop:** Use global `next-dev-loop` + `next-devtools` MCP + `agent-browser --enable react-devtools` (`react tree`, `react inspect`, `react suspense`).
+- **Unit tests (Vitest):** Always run `vitest run` (non-watch), keep `restoreMocks: true`, use `vi.*` (never `jest.*`), prefer typed `vi.mock(import("./mod.ts"))`, assert real behavior & edge cases (not just `toBeDefined()` or over-mocked internals), and keep test names short. Reference: `https://vitest.dev/guide/learn/writing-tests-with-ai` and `https://vitest.dev/llms.txt`.
 - **E2E:** Use global `playwright-cli` + Playwright Test against `next build && next start` (never `next dev`) with `@axe-core/playwright`.
 - **Test integrity:** Never weaken `expect(...)` assertions, delete tests, or add `.skip`/`.only`/`test.fixme` without explicit user approval and `TEST-INTENT: <reason>`.
 

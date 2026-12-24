@@ -1,5 +1,7 @@
 //! Deterministic polyglot scaffolder (`mold init` / `mold scaffold`).
 
+mod compose;
+mod contracts;
 mod moon;
 mod nextjs;
 mod rust;
@@ -17,12 +19,14 @@ use crate::cli::{ScaffoldArgs, Stack, Topology};
 use crate::commands::check_skills::scan_skills;
 use crate::commands::check_upstream::PortableBaseline;
 
+pub use compose::scaffold_compose;
+pub use contracts::{ensure_catalog_entries, scaffold_contracts};
 pub use moon::{build_moon_toolchains_yml, build_prototools};
 pub use nextjs::build_app_layout_tsx;
 pub use rust::{RustScaffoldSpec, build_rust_crate_cargo_toml, write_rust_sources};
 pub use templates::{
-    FileMode, TemplateWriter, WriteMode, copy_template, crate_major_minor, pkg_version_spec,
-    resolve_project_name, write_rendered,
+    FileMode, TemplateWriter, WriteMode, copy_template, crate_major_minor, is_safety_guard_enabled,
+    pkg_version_spec, resolve_project_name, set_safety_guard_enabled, write_rendered,
 };
 pub use terraform::scaffold_terraform;
 
@@ -63,7 +67,7 @@ pub fn run(mold_root: &Path, args: &ScaffoldArgs) -> Result<()> {
     };
 
     println!(
-        "Scaffolded Mold v2.2 project \"{project_name}\" ({topology_label} | stacks: {}{}) into {}",
+        "Scaffolded Mold v2.3 project \"{project_name}\" ({topology_label} | stacks: {}{}) into {}",
         stacks_label.join(","),
         if args.terraform { " + terraform" } else { "" },
         args.target.display()
@@ -111,6 +115,13 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
     }
     if args.topology == Topology::Single && unique_stacks.len() > 1 {
         bail!("multiple stacks require --topology monorepo (Moon)");
+    }
+    if args.contracts
+        && (!unique_stacks.contains(&Stack::Nextjs)
+            || !unique_stacks.contains(&Stack::Rust)
+            || args.topology != Topology::Monorepo)
+    {
+        bail!("--contracts requires a Moon monorepo with both --stacks nextjs,rust");
     }
 
     let baseline_path = mold_root.join("baseline.json");
@@ -227,10 +238,15 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
         &templates::compose_agents_md(args, &unique_stacks, &next_agents_tmpl),
         FileMode::Regular,
     )?;
-    writer.copy_template(
-        &init_templates.join("hooks.json.tmpl"),
+    let hooks_raw = fs::read_to_string(init_templates.join("hooks.json.tmpl"))?;
+    let hooks_content = if args.safety_hooks {
+        templates::set_safety_guard_enabled(&hooks_raw, true)
+    } else {
+        hooks_raw
+    };
+    writer.write_rendered(
         &root.join(".agents/hooks.json"),
-        &replacements,
+        &hooks_content,
         FileMode::Regular,
     )?;
 
@@ -281,9 +297,20 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
             is_monorepo,
             with_db: args.rust_db,
             with_cache: args.rust_cache,
+            with_contracts: args.contracts,
             replacements: &replacements,
         };
         rust::scaffold_rust(&rust_spec, &mut writer)?;
+    }
+
+    // 4b. OpenAPI -> TypeScript contracts package (Moon nextjs + rust)
+    if args.contracts {
+        contracts::scaffold_contracts(&root, &project_name, &baseline, &mut writer)?;
+    }
+
+    // 4c. Opt-in local dev Compose (Postgres + optional Valkey)
+    if args.compose {
+        compose::scaffold_compose(&root, &project_name, args.redis, &mut writer)?;
     }
 
     // 5. GCP Terraform infrastructure (opt-in)
@@ -404,6 +431,13 @@ fn compute_skill_plan(
             "postgres",
             "docker-build-strategies",
         ] {
+            if global_set.contains(name) {
+                reused_global_skills.push(name.to_owned());
+            }
+        }
+    }
+    if args.compose {
+        for name in ["docker-compose-patterns", "docker-destructive-guardrails"] {
             if global_set.contains(name) {
                 reused_global_skills.push(name.to_owned());
             }

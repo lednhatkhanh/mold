@@ -76,6 +76,12 @@ pub enum Capability {
     RustCache,
     /// GCP Terraform (`infra/gcp/`) with setup & two-phase teardown.
     Terraform,
+    /// Build-time OpenAPI -> TypeScript contracts package (`packages/contracts/`).
+    Contracts,
+    /// Opt-in local dev `compose.yaml` (Postgres + optional `--redis` Valkey).
+    Compose,
+    /// Enable opt-in `PreToolUse` destructive-command safety guard in `.agents/hooks.json`.
+    SafetyHooks,
 }
 
 /// Arguments for `mold init` / `mold scaffold`.
@@ -125,6 +131,22 @@ pub struct ScaffoldArgs {
     #[arg(long)]
     pub terraform: bool,
 
+    /// Include build-time OpenAPI -> TypeScript contracts (`packages/contracts/`) in Moon monorepos.
+    #[arg(long)]
+    pub contracts: bool,
+
+    /// Include local dev `compose.yaml` (Postgres with healthcheck + `.env.example`).
+    #[arg(long)]
+    pub compose: bool,
+
+    /// Add Valkey/Redis service alongside Postgres in `compose.yaml`.
+    #[arg(long)]
+    pub redis: bool,
+
+    /// Enable the opt-in `PreToolUse` destructive-command safety guard in `.agents/hooks.json`.
+    #[arg(long)]
+    pub safety_hooks: bool,
+
     /// Skip the 3 sample React Aria UI starter components (keeps core deps & clean `knip`).
     #[arg(long, alias = "minimal")]
     pub no_ui_starters: bool,
@@ -153,6 +175,10 @@ pub struct AddArgs {
     #[arg(value_enum, required = true)]
     pub capabilities: Vec<Capability>,
 
+    /// Include Valkey/Redis alongside Postgres when adding `compose`.
+    #[arg(long)]
+    pub redis: bool,
+
     /// Overwrite existing files when adding templates.
     #[arg(long)]
     pub force: bool,
@@ -180,6 +206,10 @@ pub struct UpgradeArgs {
     /// Remove legacy Mold v1.x Node hooks, unscoped `es-toolkit` maintainer skills, and stale `skills-lock.json` entries.
     #[arg(long)]
     pub cleanup_legacy: bool,
+
+    /// Enable the opt-in `PreToolUse` destructive-command safety guard in `.agents/hooks.json`.
+    #[arg(long)]
+    pub safety_hooks: bool,
 }
 
 /// Arguments for `mold audit`.
@@ -225,6 +255,8 @@ pub struct CheckUpstreamArgs {
 /// Antigravity lifecycle hook event subcommand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum HookEvent {
+    /// `PreToolUse` (`run_command`) opt-in safety confirmation guard.
+    PreTool,
     /// `PostToolUse` (`edit_file|write_file`) dirty-file tracker.
     PostEdit,
     /// `Stop` batched formatter + fast verification gate.

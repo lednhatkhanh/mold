@@ -159,6 +159,20 @@
       },
       "pnpmSkills": []
     },
+    "openapi-fetch": {
+      "name": "openapi-fetch",
+      "pinnedUnstable": true,
+      "versions": {
+        "latest": "0.17.0"
+      }
+    },
+    "openapi-typescript": {
+      "name": "openapi-typescript",
+      "pinnedUnstable": false,
+      "versions": {
+        "latest": "7.13.0"
+      }
+    },
     "oxfmt": {
       "name": "oxfmt",
       "pinnedUnstable": true,
@@ -694,6 +708,13 @@
       "status": 200,
       "lastUpdated": null,
       "hash": "65a66e9765225ce5"
+    },
+    "vitest-writing-tests-with-ai": {
+      "id": "vitest-writing-tests-with-ai",
+      "url": "https://vitest.dev/guide/learn/writing-tests-with-ai.md",
+      "status": 200,
+      "lastUpdated": null,
+      "hash": "f9cb11334f7066d1"
     },
     "zod-llms": {
       "id": "zod-llms",

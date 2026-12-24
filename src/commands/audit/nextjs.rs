@@ -276,6 +276,40 @@ pub(super) fn audit_nextjs(project_root: &Path, findings: &mut Vec<AuditFinding>
             message: "Missing .oxlintrc.json.".to_owned(),
             file: None,
         });
+    } else if let Some(oxlint) = read_json(&project_root.join(".oxlintrc.json")) {
+        let rules = oxlint.get("rules").and_then(Value::as_object);
+        let required_any_rules = [
+            "typescript/no-explicit-any",
+            "typescript/no-unsafe-argument",
+            "typescript/no-unsafe-assignment",
+            "typescript/no-unsafe-call",
+            "typescript/no-unsafe-member-access",
+            "typescript/no-unsafe-return",
+        ];
+        let missing: Vec<&str> = required_any_rules
+            .into_iter()
+            .filter(|rule| {
+                let Some(val) = rules.and_then(|r| r.get(*rule)) else {
+                    return true;
+                };
+                match val {
+                    Value::String(s) => s == "off",
+                    Value::Array(arr) => arr.first().and_then(Value::as_str) == Some("off"),
+                    _ => false,
+                }
+            })
+            .collect();
+        if !missing.is_empty() {
+            findings.push(AuditFinding {
+                severity: AuditSeverity::Recommended,
+                category: "lint".to_owned(),
+                message: format!(
+                    "Enable TypeScript `any` guardrails in .oxlintrc.json (missing or off: {}).",
+                    missing.join(", ")
+                ),
+                file: Some(".oxlintrc.json".to_owned()),
+            });
+        }
     }
     if !project_root.join("oxfmt.config.ts").is_file() {
         findings.push(AuditFinding {
@@ -283,6 +317,19 @@ pub(super) fn audit_nextjs(project_root: &Path, findings: &mut Vec<AuditFinding>
             category: "format".to_owned(),
             message: "Missing oxfmt.config.ts.".to_owned(),
             file: None,
+        });
+    }
+
+    let vitest_path = app_root.join("vitest.config.ts");
+    if let Ok(vitest_raw) = fs::read_to_string(&vitest_path)
+        && let Ok(re) = Regex::new(r"restoreMocks\s*:\s*true")
+        && !re.is_match(&vitest_raw)
+    {
+        findings.push(AuditFinding {
+            severity: AuditSeverity::Hygiene,
+            category: "testing".to_owned(),
+            message: "vitest.config.ts should set `restoreMocks: true` so spies/mocks never leak across tests (https://vitest.dev/guide/learn/writing-tests-with-ai).".to_owned(),
+            file: Some(rel_str(project_root, &vitest_path)),
         });
     }
 
