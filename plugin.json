@@ -1,7 +1,7 @@
 {
   "name": "mold",
   "displayName": "Mold",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Antigravity-only polyglot project blueprint & native Rust CLI for Next.js (TypeScript), Rust (Axum/Tokio/Utoipa/Jiff/Bon + opt-in SQLx/Moka), Moon monorepos, OpenAPI->TS contracts, local Compose, and GCP Terraform, with isolated mold-auditor subagent and opt-in PreToolUse safety hooks.",
   "author": {
     "name": "Khanh Le",

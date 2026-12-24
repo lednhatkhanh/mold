@@ -881,4 +881,183 @@ mod tests {
             "expected :latest fallback image finding, got: {msgs:?}"
         );
     }
+
+    #[test]
+    fn flags_contracts_moon_dockerfile_web_public_js_and_rust_forbid_companion_lints() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        fs::write(root.join("AGENTS.md"), "# Rules\n").expect("agents");
+        fs::create_dir_all(root.join(".agents/skills/debug-task")).expect("debug-task");
+        fs::write(
+            root.join(".agents/skills/debug-task/SKILL.md"),
+            "---\nname: debug-task\n---\n",
+        )
+        .expect("debug-task md");
+        fs::write(
+            root.join(".agents/hooks.json"),
+            r#"{"a":"mold hook post-edit","b":"mold hook on-stop"}"#,
+        )
+        .expect("hooks");
+
+        // Moon workspace + legacy packages/contracts/moon.yml without test-changed exclusion
+        fs::create_dir_all(root.join(".moon")).expect("moon");
+        fs::write(root.join(".moon/workspace.yml"), "projects:\n  globs: []\n").expect("ws");
+        fs::write(
+            root.join(".moon/toolchains.yml"),
+            "node:\n  version: \"26\"\n",
+        )
+        .expect("tc");
+        fs::create_dir_all(root.join("packages/contracts")).expect("contracts");
+        fs::write(
+            root.join("packages/contracts/package.json"),
+            r#"{"name":"@demo/contracts","devDependencies":{"orval":"catalog:"}}"#,
+        )
+        .expect("contracts pkg");
+        fs::write(
+            root.join("packages/contracts/moon.yml"),
+            "language: \"typescript\"\ntasks:\n  generate:\n    command: \"orval\"\n",
+        )
+        .expect("contracts moon");
+
+        // Next.js monorepo app depending on @demo/contracts + plain-JS public/sw.js
+        fs::write(
+            root.join("package.json"),
+            r#"{"name":"demo","type":"module","packageManager":"pnpm@12.30.1"}"#,
+        )
+        .expect("root pkg");
+        fs::write(
+            root.join("pnpm-workspace.yaml"),
+            "minimumReleaseAge: 1440\n",
+        )
+        .expect("pnpm ws");
+        fs::create_dir_all(root.join("apps/web/src")).expect("web src");
+        fs::create_dir_all(root.join("apps/web/public")).expect("web public");
+        fs::write(
+            root.join("apps/web/public/sw.js"),
+            "self.addEventListener('fetch', () => {});\n",
+        )
+        .expect("sw.js");
+        fs::write(
+            root.join("apps/web/package.json"),
+            r##"{"name":"@demo/web","imports":{"#/*":"./src/*"},"dependencies":{"@demo/contracts":"workspace:*"}}"##,
+        )
+        .expect("web pkg");
+        fs::write(
+            root.join(".oxlintrc.json"),
+            r#"{
+              "rules": {
+                "typescript/no-explicit-any": "error",
+                "typescript/no-unsafe-argument": "error",
+                "typescript/no-unsafe-assignment": "error",
+                "typescript/no-unsafe-call": "error",
+                "typescript/no-unsafe-member-access": "error",
+                "typescript/no-unsafe-return": "error"
+              }
+            }"#,
+        )
+        .expect("oxlint");
+        fs::write(root.join("oxfmt.config.ts"), "export default {};\n").expect("oxfmt");
+        fs::write(
+            root.join("apps/web/next.config.ts"),
+            "export default { reactCompiler: true, cacheComponents: true };\n",
+        )
+        .expect("next cfg");
+        fs::write(
+            root.join("apps/web/tsconfig.json"),
+            r#"{"compilerOptions":{"strict":true,"noUncheckedIndexedAccess":true,"exactOptionalPropertyTypes":true,"verbatimModuleSyntax":true,"erasableSyntaxOnly":true,"noImplicitOverride":true,"noImplicitReturns":true,"noFallthroughCasesInSwitch":true,"noPropertyAccessFromIndexSignature":true,"useUnknownInCatchVariables":true,"isolatedModules":true,"noUncheckedSideEffectImports":true,"allowImportingTsExtensions":true}}"#,
+        )
+        .expect("tsconfig");
+
+        // Dockerfile.web missing packages/contracts copies
+        fs::write(
+            root.join("Dockerfile.web"),
+            concat!(
+                "FROM node:26-alpine AS builder\n",
+                "COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./\n",
+                "COPY apps/web/package.json ./apps/web/\n",
+                "RUN pnpm install --frozen-lockfile\n",
+                "COPY apps/web ./apps/web\n",
+            ),
+        )
+        .expect("Dockerfile.web");
+
+        // Rust v2.2 Cargo.toml with unsafe_code = "forbid" but missing v2.3 companion lints
+        fs::write(
+            root.join("Cargo.toml"),
+            concat!(
+                "[package]\nname = \"demo\"\nedition = \"2024\"\n",
+                "[lints.rust]\nunsafe_code = \"forbid\"\n",
+                "[lints.clippy]\nmod_module_files = \"deny\"\n",
+            ),
+        )
+        .expect("cargo");
+        fs::write(root.join("rust-toolchain.toml"), "[toolchain]\n").expect("rust tc");
+        fs::write(root.join("deny.toml"), "").expect("deny");
+
+        let report = audit_project(root);
+        let msgs: Vec<&str> = report.findings.iter().map(|f| f.message.as_str()).collect();
+
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("packages/contracts/moon.yml") && m.contains("mergeDeps")),
+            "expected contracts/moon.yml verify-fast finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("packages/contracts/package.json")),
+            "expected Dockerfile.web missing contracts/package.json finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("COPY packages/contracts ./packages/contracts")),
+            "expected Dockerfile.web missing contracts dir finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("public/") && m.contains("typescript/no-unsafe-*")),
+            "expected public/sw.js oxlint override finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| {
+                m.contains("unsafe_op_in_unsafe_fn")
+                    && m.contains("undocumented_unsafe_blocks")
+                    && m.contains("multiple_unsafe_ops_per_block")
+            }),
+            "expected Rust defense-in-depth unsafe lints finding alongside unsafe_code = forbid, got: {msgs:?}"
+        );
+
+        // Once companion lints are added and Dockerfile uses full context copy, those findings clear
+        fs::write(
+            root.join("Cargo.toml"),
+            concat!(
+                "[package]\nname = \"demo\"\nedition = \"2024\"\n",
+                "[lints.rust]\nunsafe_code = \"forbid\"\nunsafe_op_in_unsafe_fn = \"deny\"\n",
+                "[lints.clippy]\nmod_module_files = \"deny\"\n",
+                "undocumented_unsafe_blocks = { level = \"deny\", priority = 0 }\n",
+                "multiple_unsafe_ops_per_block = \"deny\"\n",
+            ),
+        )
+        .expect("updated cargo");
+        fs::write(
+            root.join("Dockerfile.web"),
+            "FROM node:26-alpine\nCOPY . .\nRUN pnpm install --frozen-lockfile\n",
+        )
+        .expect("full copy dockerfile");
+
+        let after = audit_project(root);
+        let after_msgs: Vec<&str> = after.findings.iter().map(|f| f.message.as_str()).collect();
+        assert!(
+            !after_msgs
+                .iter()
+                .any(|m| m.contains("unsafe_op_in_unsafe_fn")),
+            "companion lints finding must clear once configured, got: {after_msgs:?}"
+        );
+        assert!(
+            !after_msgs
+                .iter()
+                .any(|m| m.contains("Dockerfile copies `apps/web")),
+            "COPY . . Dockerfile must not false-positive, got: {after_msgs:?}"
+        );
+    }
 }

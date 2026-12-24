@@ -79,6 +79,16 @@
       }
     },
     {
+      "files": ["**/public/**/*.{js,mjs,cjs}"],
+      "rules": {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off"
+      }
+    },
+    {
       "files": ["**/src/components/ui/**/*.{ts,tsx}"],
       "rules": {
         "shadcn/no-restyle": "off",

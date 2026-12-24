@@ -6,6 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.3.2] — 2026-12-24
+
+### Fixed
+- **`packages/contracts/moon.yml` & Terraform mutex breaking workspace-wide `moon run :verify-fast`:**
+  - Emitted `workspace.inheritedTasks.exclude: ["test", "test-changed"]`, a `lint` dependency on `~:generate`, and a `verify-fast` override with `options.mergeDeps: "replace"` (`format-check`, `typecheck`, `lint`) in `packages/contracts/moon.yml` so packages without `vitest` no longer fail `contracts:test-changed` with `vitest: command not found`.
+  - Added `options.mutex: "terraform"` to `validate` and `test` in `.moon/tasks/tag-terraform.yml` so parallel `gcp:validate` and `gcp:test` runs under `moon run :verify-fast` never race on `.terraform/providers/`.
+  - Added a `mold audit` check flagging `packages/contracts/moon.yml` files that inherit `test-changed` without `vitest` installed.
+- **Multi-crate Rust workspace support in `mold add contracts` (auto-detect + `--api-path`):**
+  - Replaced the hardcoded `services/api` check with `resolve_rust_api_target`, which auto-detects `services/api`, a `backend`-tagged Rust crate in `crates/*` / `services/*` / Cargo workspace members (e.g. `crates/tracker-api`), or an unambiguous `utoipa`/`src/openapi.rs` crate — and added `--api-path <path>` on `mold add` to select any crate explicitly.
+  - Parameterized `packages/contracts/orval.config.ts`, `packages/contracts/moon.yml` (`<moon_id>:export-openapi` + `/<api_rel>/openapi.json`), `export_openapi.rs` backfilling, and `moon.yml` `tasks:` insertion (including crates whose `moon.yml` has no `tasks:` block yet).
+- **Plain-JS browser workers (`public/sw.js`) under `oxlint --type-aware`:**
+  - Added a `**/public/**/*.{js,mjs,cjs}` override in `.oxlintrc.json.tmpl` disabling the 5 `typescript/no-unsafe-*` rules (while keeping security and correctness checks active) so PWA service workers outside `tsconfig.json`'s DOM lib no longer produce false-positive `no-unsafe-*` errors.
+  - Added a `mold audit` hygiene check when plain-JS files exist under `public/` without `public` handling in `.oxlintrc.json`.
+- **Containerized web builds (`Dockerfile.web` / `apps/web/Dockerfile`) with `packages/contracts`:**
+  - Updated `mold add contracts` to automatically insert `COPY packages/contracts/package.json ./packages/contracts/package.json` and `COPY packages/contracts ./packages/contracts` into existing web Dockerfiles (`Dockerfile.web`, `apps/web/Dockerfile`, `docker/Dockerfile.web`, or root `Dockerfile` referencing `apps/web`) when selective `apps/web` copies are used, so `pnpm install --frozen-lockfile` and `next build` stay green in Docker.
+  - Added a matching `mold audit` check catching web Dockerfiles that copy `apps/web/package.json` or `apps/web` without `packages/contracts`.
+- **Complete Rust v2.2 → v2.3 unsafe-lint drift detection in `mold audit`:**
+  - Updated `audit_rust` to check `unsafe_op_in_unsafe_fn`, `undocumented_unsafe_blocks`, and `multiple_unsafe_ops_per_block` (both string and `{ level = ... }` table syntax) even when `unsafe_code = "forbid"` is already set (reporting missing defense-in-depth lints as `Hygiene`, and as `Recommended` when `unsafe_code` is relaxed to `"deny"`).
+
+### Verification
+- Strengthened `mold smoke-test` Matrix `[4/4]` to run workspace-wide `moon run :verify-fast` (covering `web`, `contracts`, `api`, and `gcp` together), assert `contracts:verify-fast` excludes `test-changed`, and lint a real plain-JS `apps/web/public/sw.js` service worker under `oxlint --type-aware`.
+
+---
+
 ## [2.3.1] — 2026-12-24
 
 ### Changed
