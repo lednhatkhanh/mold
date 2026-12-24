@@ -119,6 +119,16 @@ pub(super) fn audit_nextjs(project_root: &Path, findings: &mut Vec<AuditFinding>
 
         let unstable_re = Regex::new(r"^[\^~](0\.|.*-)").ok();
         for (dep, spec) in &all_deps {
+            if dep == "openapi-typescript" || dep == "openapi-fetch" {
+                findings.push(AuditFinding {
+                    severity: AuditSeverity::Recommended,
+                    category: "dependencies".to_owned(),
+                    message: format!(
+                        "`{dep}` is in maintenance mode and incompatible with TypeScript 7. Migrate `packages/contracts/` to `orval` (`mold add contracts --force`)."
+                    ),
+                    file: Some(app_pkg_rel.clone()),
+                });
+            }
             if spec != "catalog:" && unstable_re.as_ref().is_some_and(|re| re.is_match(spec)) {
                 findings.push(AuditFinding {
                     severity: AuditSeverity::Recommended,
@@ -159,6 +169,18 @@ pub(super) fn audit_nextjs(project_root: &Path, findings: &mut Vec<AuditFinding>
                     severity: AuditSeverity::Hygiene,
                     category: "toolchain".to_owned(),
                     message: "Remove non-empty skills.dirs from project pnpm-workspace.yaml (pnpm 12 requires skills.dirs in global config.yaml).".to_owned(),
+                    file: Some("pnpm-workspace.yaml".to_owned()),
+                });
+            }
+            if yaml.contains("openapi-typescript:")
+                || yaml.contains("\"openapi-typescript\":")
+                || yaml.contains("openapi-fetch:")
+                || yaml.contains("\"openapi-fetch\":")
+            {
+                findings.push(AuditFinding {
+                    severity: AuditSeverity::Recommended,
+                    category: "dependencies".to_owned(),
+                    message: "`openapi-typescript` / `openapi-fetch` are in maintenance mode and incompatible with TypeScript 7. Migrate `packages/contracts/` to `orval` (`mold add contracts --force`).".to_owned(),
                     file: Some("pnpm-workspace.yaml".to_owned()),
                 });
             }

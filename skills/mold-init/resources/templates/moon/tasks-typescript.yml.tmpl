@@ -24,6 +24,8 @@ tasks:
 
   lint:
     command: "oxlint --type-aware --deny-warnings --format=agent"
+    deps:
+      - "^:build"
     options:
       runFromWorkspaceRoot: true
 

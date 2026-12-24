@@ -27,7 +27,7 @@ Then just talk to Antigravity in plain English — you never need to type CLI fl
 
 ---
 
-## Modular Stack Matrix (v2.2)
+## Modular Stack Matrix (v2.3)
 
 | Layer | Core (Always Included) | Agent-Decided Opt-Ins (`mold add ...`) |
 |---|---|---|
@@ -61,7 +61,7 @@ Antigravity runs these for you automatically; you can also invoke them directly 
 ./bin/mold check-skills                   # Scan Antigravity ~/.gemini/config/ skills & flag duplicates
 ./bin/mold check-upstream                 # Check Node LTS, npm, Moon, Rust + crates.io, Terraform, docs, skillRepos
 ./bin/mold check-upstream --write-baseline
-./bin/mold audit --project <dir>          # Auto-detecting Mold v2.2 auditor (<20ms)
+./bin/mold audit --project <dir>          # Auto-detecting Mold v2.3 auditor (<20ms)
 ./bin/mold upgrade --target <dir>         # Non-destructively sync hooks, Moon tasks & toolchains
 ./bin/mold add <capability> --target <dir> # Promote nuqs, drizzle, auth, query, rust-db, rust-cache, contracts, compose, terraform, safety-hooks
 ./bin/mold smoke-test                     # End-to-end verification across all 4 matrices

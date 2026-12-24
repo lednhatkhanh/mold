@@ -672,8 +672,20 @@ mod tests {
         )
         .expect("add contracts/compose/safety-hooks");
 
-        assert!(root.join("packages/contracts/src/client.ts").is_file());
+        assert!(root.join("packages/contracts/orval.config.ts").is_file());
+        assert!(root.join("packages/contracts/src/fetcher.ts").is_file());
+        assert!(root.join("packages/contracts/src/generated.ts").is_file());
         assert!(root.join("packages/contracts/moon.yml").is_file());
+        assert!(
+            fs::read_to_string(root.join("packages/contracts/package.json"))
+                .expect("contracts pkg")
+                .contains("\"typescript\": \"catalog:\"")
+        );
+        assert!(
+            fs::read_to_string(root.join("pnpm-workspace.yaml"))
+                .expect("ws")
+                .contains("esbuild: true")
+        );
         assert!(
             fs::read_to_string(root.join("services/api/moon.yml"))
                 .expect("api moon")
@@ -689,5 +701,130 @@ mod tests {
         assert!(compose.contains("valkey/valkey:8-alpine"));
         let hooks_after = fs::read_to_string(root.join(".agents/hooks.json")).expect("hooks after");
         assert!(hooks_after.contains("\"enabled\": true"));
+    }
+
+    #[test]
+    fn add_compose_redis_upgrades_existing_postgres_compose_non_destructively() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        scaffold_project(
+            &mold_root(),
+            &ScaffoldArgs {
+                target: root.to_path_buf(),
+                name: Some("db-app".to_owned()),
+                topology: Topology::Single,
+                stacks: vec![Stack::Rust],
+                nuqs: false,
+                drizzle: false,
+                auth: false,
+                query: false,
+                rust_db: true,
+                rust_cache: false,
+                terraform: false,
+                contracts: false,
+                compose: true,
+                redis: false,
+                safety_hooks: false,
+                no_ui_starters: false,
+                force: true,
+                install: false,
+                skills: false,
+            },
+        )
+        .expect("scaffold compose postgres");
+
+        // User adds custom var to .env.example
+        let mut env_raw = fs::read_to_string(root.join(".env.example")).expect("env");
+        env_raw.push_str("CUSTOM_API_KEY=demo\n");
+        fs::write(root.join(".env.example"), env_raw).expect("write env");
+
+        // Running `mold add compose --redis` WITHOUT --force must splice Valkey & preserve custom env
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::Compose],
+                redis: true,
+                force: false,
+                install: false,
+            },
+        )
+        .expect("add compose --redis");
+
+        let compose = fs::read_to_string(root.join("compose.yaml")).expect("compose");
+        assert!(compose.contains("postgres:17-alpine"));
+        assert!(compose.contains("valkey/valkey:8-alpine"));
+        assert!(compose.contains("valkeydata:"));
+        let env_after = fs::read_to_string(root.join(".env.example")).expect("env after");
+        assert!(env_after.contains("CUSTOM_API_KEY=demo"));
+        assert!(env_after.contains("REDIS_URL=redis://127.0.0.1:6379"));
+    }
+
+    #[test]
+    fn add_contracts_backfills_pre_v23_api_export_and_openapi_spec() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        scaffold_project(
+            &mold_root(),
+            &ScaffoldArgs {
+                target: root.to_path_buf(),
+                name: Some("legacy-mono".to_owned()),
+                topology: Topology::Monorepo,
+                stacks: vec![Stack::Nextjs, Stack::Rust],
+                nuqs: false,
+                drizzle: false,
+                auth: false,
+                query: false,
+                rust_db: false,
+                rust_cache: false,
+                terraform: false,
+                contracts: false,
+                compose: false,
+                redis: false,
+                safety_hooks: false,
+                no_ui_starters: false,
+                force: true,
+                install: false,
+                skills: false,
+            },
+        )
+        .expect("scaffold");
+
+        // Simulate a Mold v2.2 repo without export_openapi.rs or openapi_spec()
+        let _ = fs::remove_file(root.join("services/api/src/bin/export_openapi.rs"));
+        fs::write(
+            root.join("services/api/src/openapi.rs"),
+            r#"pub fn router(state: AppState) -> Router {
+    let (router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .routes(routes!(health::liveness))
+        .with_state(state)
+        .split_for_parts();
+    router
+}
+"#,
+        )
+        .expect("legacy openapi.rs");
+
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::Contracts],
+                redis: false,
+                force: false,
+                install: false,
+            },
+        )
+        .expect("add contracts backfill");
+
+        assert!(
+            root.join("services/api/src/bin/export_openapi.rs")
+                .is_file()
+        );
+        let openapi =
+            fs::read_to_string(root.join("services/api/src/openapi.rs")).expect("openapi.rs");
+        assert!(openapi.contains("pub fn openapi_spec()"));
     }
 }

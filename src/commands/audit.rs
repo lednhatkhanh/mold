@@ -36,7 +36,7 @@ const IGNORE_DIRS: &[&str] = &[
 pub enum AuditSeverity {
     /// Must be fixed (security, boundary, or compatibility bug).
     Critical,
-    /// Strongly recommended Mold v2.2 standard.
+    /// Strongly recommended Mold v2.3 standard.
     Recommended,
     /// Cleanliness / hygiene improvement.
     Hygiene,
@@ -158,7 +158,99 @@ pub fn audit_project(project_path: &Path) -> AuditReport {
 
 pub(super) fn read_json(path: &Path) -> Option<Value> {
     let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw).ok()
+    serde_json::from_str(&raw)
+        .ok()
+        .or_else(|| serde_json::from_str(&strip_jsonc(&raw)).ok())
+}
+
+/// Strips `//` and `/* ... */` comments (outside string literals) and trailing commas so
+/// real-world JSONC configs (`tsconfig.json`, `.oxlintrc.json`) parse cleanly.
+fn strip_jsonc(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
+    let mut no_comments = String::with_capacity(input.len());
+    let mut i = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+
+    while i < chars.len() {
+        let ch = chars[i];
+        if in_string {
+            no_comments.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if ch == '"' {
+            in_string = true;
+            no_comments.push(ch);
+            i += 1;
+            continue;
+        }
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
+            i += 2;
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(chars.len());
+            continue;
+        }
+        no_comments.push(ch);
+        i += 1;
+    }
+
+    // Remove trailing commas before `}` or `]` outside strings.
+    let nc: Vec<char> = no_comments.chars().collect();
+    let mut out = String::with_capacity(nc.len());
+    let mut j = 0usize;
+    in_string = false;
+    escaped = false;
+    while j < nc.len() {
+        let ch = nc[j];
+        if in_string {
+            out.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            j += 1;
+            continue;
+        }
+        if ch == '"' {
+            in_string = true;
+            out.push(ch);
+            j += 1;
+            continue;
+        }
+        if ch == ',' {
+            let mut k = j + 1;
+            while k < nc.len() && nc[k].is_whitespace() {
+                k += 1;
+            }
+            if k < nc.len() && matches!(nc[k], '}' | ']') {
+                j += 1;
+                continue;
+            }
+        }
+        out.push(ch);
+        j += 1;
+    }
+    out
 }
 
 pub(super) fn walk_files(dir: &Path) -> Vec<PathBuf> {
@@ -198,7 +290,7 @@ pub(super) fn rel_str(base: &Path, path: &Path) -> String {
 
 fn format_markdown(report: &AuditReport) -> String {
     let mut lines = vec![
-        "# Mold v2.2 Automated Audit Report".to_owned(),
+        "# Mold v2.3 Automated Audit Report".to_owned(),
         String::new(),
         format!("- **Project:** `{}`", report.project_root),
         format!(
@@ -234,7 +326,7 @@ fn format_markdown(report: &AuditReport) -> String {
     }
 
     if report.findings.is_empty() {
-        lines.push("All automated Mold v2.2 checks passed with zero findings.".to_owned());
+        lines.push("All automated Mold v2.3 checks passed with zero findings.".to_owned());
     }
 
     lines.join("\n")
@@ -662,6 +754,131 @@ mod tests {
         assert!(
             msgs.iter().any(|m| m.contains("missing a `healthcheck:`")),
             "expected missing healthcheck finding, got: {msgs:?}"
+        );
+    }
+
+    #[test]
+    fn parses_jsonc_configs_and_catches_workspace_lints_compose_ports_and_deprecated_openapi_ts() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        fs::write(root.join("AGENTS.md"), "# Rules\n").expect("agents");
+        fs::create_dir_all(root.join(".agents")).expect("agents dir");
+        fs::write(
+            root.join(".agents/hooks.json"),
+            r#"{"a":"mold hook post-edit","b":"mold hook on-stop"}"#,
+        )
+        .expect("hooks");
+
+        // JS app with JSONC comments + trailing commas in tsconfig.json & .oxlintrc.json,
+        // plus deprecated openapi-typescript in pnpm-workspace.yaml
+        fs::write(
+            root.join("package.json"),
+            r##"{"name":"app","type":"module","packageManager":"pnpm@12.30.1","imports":{"#/*":"./src/*"}}"##,
+        )
+        .expect("pkg");
+        fs::write(
+            root.join("pnpm-workspace.yaml"),
+            "minimumReleaseAge: 1440\ncatalog:\n  openapi-typescript: \"^7.13.0\"\n",
+        )
+        .expect("ws");
+        fs::write(
+            root.join("tsconfig.json"),
+            r#"{
+              // JSONC comment + trailing comma must parse cleanly
+              "compilerOptions": {
+                "strict": true,
+                "noUncheckedIndexedAccess": true,
+                "exactOptionalPropertyTypes": true,
+                "verbatimModuleSyntax": true,
+                "erasableSyntaxOnly": true,
+                "noImplicitOverride": true,
+                "noImplicitReturns": true,
+                "noFallthroughCasesInSwitch": true,
+                "noPropertyAccessFromIndexSignature": true,
+                "useUnknownInCatchVariables": true,
+                "isolatedModules": true,
+                "noUncheckedSideEffectImports": true,
+                "allowImportingTsExtensions": true,
+              },
+            }"#,
+        )
+        .expect("tsconfig");
+        fs::write(
+            root.join(".oxlintrc.json"),
+            r#"{
+              /* JSONC block comment */
+              "rules": {
+                "typescript/no-explicit-any": "error",
+                "typescript/no-unsafe-argument": "error",
+                "typescript/no-unsafe-assignment": "error",
+                "typescript/no-unsafe-call": "error",
+                "typescript/no-unsafe-member-access": "error",
+                "typescript/no-unsafe-return": "error",
+              }
+            }"#,
+        )
+        .expect("oxlint");
+        fs::write(root.join("oxfmt.config.ts"), "export default {};\n").expect("oxfmt");
+        fs::write(
+            root.join("next.config.ts"),
+            "export default { reactCompiler: true, cacheComponents: true };\n",
+        )
+        .expect("next.config");
+        fs::create_dir_all(root.join("src")).expect("src");
+
+        // Cargo workspace where member omits `[lints] workspace = true`
+        fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/*\"]\n[workspace.package]\nedition = \"2024\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n[workspace.lints.clippy]\nmod_module_files = \"deny\"\n",
+        )
+        .expect("root cargo");
+        fs::create_dir_all(root.join("crates/rogue/src")).expect("rogue");
+        fs::write(
+            root.join("crates/rogue/Cargo.toml"),
+            "[package]\nname = \"rogue\"\nedition.workspace = true\n",
+        )
+        .expect("rogue cargo");
+        fs::write(root.join("rust-toolchain.toml"), "[toolchain]\n").expect("tc");
+        fs::write(root.join("deny.toml"), "").expect("deny");
+
+        // Compose with registry port (no image tag!) and ${TAG:-latest} fallback
+        fs::write(
+            root.join("compose.yaml"),
+            "services:\n  db:\n    image: localhost:5000/my-postgres\n    healthcheck:\n      test: [\"CMD\", \"pg_isready\"]\n  cache:\n    image: valkey/valkey:${VALKEY_TAG:-latest}\n    healthcheck:\n      test: [\"CMD\", \"valkey-cli\", \"ping\"]\n",
+        )
+        .expect("compose");
+
+        let report = audit_project(root);
+        let msgs: Vec<&str> = report.findings.iter().map(|f| f.message.as_str()).collect();
+        assert!(
+            !msgs
+                .iter()
+                .any(|m| m.contains("Missing or invalid tsconfig.json")),
+            "JSONC tsconfig.json must parse cleanly, got: {msgs:?}"
+        );
+        assert!(
+            !msgs.iter().any(|m| m.contains("typescript/no-unsafe")),
+            "JSONC .oxlintrc.json must parse cleanly, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("maintenance mode") && m.contains("orval")),
+            "expected deprecated openapi-typescript finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("does not inherit workspace lints")),
+            "expected missing member [lints] workspace = true finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("localhost:5000/my-postgres")),
+            "expected untagged registry-port image finding, got: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("VALKEY_TAG:-latest")),
+            "expected :latest fallback image finding, got: {msgs:?}"
         );
     }
 }

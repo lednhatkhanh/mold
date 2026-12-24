@@ -309,15 +309,18 @@ pub(super) fn compose_agents_md(
     if has_rust {
         stack_labels.push("Rust (Axum + Tokio + Utoipa + Jiff + Bon)");
     }
+    if args.compose {
+        stack_labels.push("Docker Compose");
+    }
     if args.terraform {
         stack_labels.push("GCP Terraform (setup + teardown)");
     }
 
     let mut sections = vec![
-        "# Project Guidelines (Mold v2.2)".to_owned(),
+        "# Project Guidelines (Mold v2.3)".to_owned(),
         String::new(),
         format!(
-            "This project follows **Mold v2.2** standards ({}).",
+            "This project follows **Mold v2.3** standards ({}).",
             stack_labels.join(" · ")
         ),
     ];
@@ -368,6 +371,12 @@ pub(super) fn compose_agents_md(
         sections.push(rust_sec);
     }
 
+    if args.compose {
+        sections.push(
+            "\n## Local Dev Services (`compose.yaml`)\n- Start ephemeral Postgres/Valkey services with `docker compose up -d` (defaults in `.env.example`, pinned image tags + native healthchecks).\n- Follow global `docker-compose-patterns` and `docker-destructive-guardrails`; never run `docker compose down -v` or `docker volume rm/prune` without explicit user confirmation.".to_owned(),
+        );
+    }
+
     if args.terraform {
         sections.push(
             "\n## GCP Terraform (`infra/gcp/`)\n- Follow global `terraform-style-guide`, `terraform-test`, and `gcloud` skills.\n- Offline unit tests: `terraform init -backend=false && terraform validate && terraform test` (uses `mock_provider \"google\" {}` — zero GCP credentials needed).\n- **Setup & Teardown:** Use `infra/gcp/scripts/setup.sh` and two-phase `infra/gcp/scripts/teardown.sh`.\n- **Guardrails:** Never commit `*.tfstate*`, `*.tfplan`, or real `terraform.tfvars`. Keep `disable_on_destroy = false` on `google_project_service`. Never run `terraform apply` or `teardown.sh` without explicit user approval.".to_owned(),
@@ -376,7 +385,7 @@ pub(super) fn compose_agents_md(
 
     // Progressive mid-project capability escalation table
     sections.push(
-        "\n## Progressive Capability Escalation (Mold)\nWhen a new feature requires an opt-in capability not yet wired into this repo, confirm briefly and run `~/.gemini/config/plugins/mold/bin/mold add <capability> --target . --install` instead of hand-assembling boilerplate:\n- `nuqs` — URL search-param state (`NuqsAdapter`)\n- `drizzle` / `auth` / `query` — Next.js Postgres ORM, Better Auth, TanStack Query v5\n- `rust-db` / `rust-cache` — Rust `sqlx` + `jiff-sqlx` + Testcontainers Postgres / `moka` cache\n- `contracts` — Build-time Rust OpenAPI → TypeScript client (`packages/contracts/`)\n- `compose` — Local dev `compose.yaml` (Postgres + optional `--redis` Valkey)\n- `terraform` — GCP Cloud Run v2 + optional Cloud SQL (`infra/gcp/`)\n- `safety-hooks` — Enable opt-in `PreToolUse` destructive-command confirmation guard".to_owned(),
+        "\n## Progressive Capability Escalation (Mold)\nWhen a new feature requires an opt-in capability not yet wired into this repo, confirm briefly and run `~/.gemini/config/plugins/mold/bin/mold add <capability> --target . --install` instead of hand-assembling boilerplate:\n- `nuqs` — URL search-param state (`NuqsAdapter`)\n- `drizzle` / `auth` / `query` — Next.js Postgres ORM, Better Auth, TanStack Query v5\n- `rust-db` / `rust-cache` — Rust `sqlx` + `jiff-sqlx` + Testcontainers Postgres / `moka` cache\n- `contracts` — Build-time Rust OpenAPI → TypeScript Fetch client via Orval (`packages/contracts/`)\n- `compose` — Local dev `compose.yaml` (Postgres + optional `--redis` Valkey)\n- `terraform` — GCP Cloud Run v2 + optional Cloud SQL (`infra/gcp/`)\n- `safety-hooks` — Enable opt-in `PreToolUse` destructive-command confirmation guard".to_owned(),
     );
 
     if !has_next {

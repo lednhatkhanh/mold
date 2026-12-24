@@ -166,60 +166,82 @@ fn handle_pre_tool(raw: &str) -> Result<Option<String>> {
 }
 
 fn match_destructive_command(cmd: &str) -> Option<&'static str> {
-    // Inspect each shell command segment separated by &&, ||, ;, |, or newline,
-    // skipping pure echo/printf/git commit message segments to avoid false positives.
-    for segment in cmd.split([';', '|', '\n']).flat_map(|s| s.split("&&")) {
+    match_destructive_command_depth(cmd, 0)
+}
+
+fn match_destructive_command_depth(cmd: &str, depth: usize) -> Option<&'static str> {
+    if depth > 3 {
+        return None;
+    }
+
+    // 1. Recursively inspect inner scripts passed to `sh -c "..."`, `bash -c '...'`, `zsh -c "..."`.
+    for inner in extract_shell_c_scripts(cmd) {
+        if let Some(reason) = match_destructive_command_depth(&inner, depth + 1) {
+            return Some(reason);
+        }
+    }
+
+    // 2. Split segments cleanly while respecting single/double quotes so `git commit -m "a && terraform destroy"`
+    //    stays one segment instead of splitting inside the commit message.
+    for segment in split_shell_segments_quote_aware(cmd) {
         let trimmed = segment.trim();
-        if trimmed.is_empty()
-            || trimmed.starts_with('#')
-            || trimmed.starts_with("echo ")
-            || trimmed.starts_with("printf ")
-            || trimmed.starts_with("git commit ")
-        {
+        if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let tokens: Vec<&str> = trimmed.split_whitespace().collect();
-        if tokens.is_empty() {
+        let tokens = tokenize_segment_masking_quotes(trimmed);
+        let cmd_tokens = strip_leading_env_and_wrappers(&tokens);
+        let Some(first) = cmd_tokens.first().map(String::as_str) else {
+            continue;
+        };
+
+        if matches!(first, "echo" | "printf") {
+            continue;
+        }
+        if first == "git" && cmd_tokens.get(1).map(String::as_str) == Some("commit") {
             continue;
         }
 
         // Infrastructure destruction
-        if (tokens.contains(&"terraform") || tokens.contains(&"tofu"))
-            && tokens.contains(&"destroy")
+        if (has_token(cmd_tokens, "terraform") || has_token(cmd_tokens, "tofu"))
+            && has_token(cmd_tokens, "destroy")
         {
             return Some("Destructive Terraform/OpenTofu destroy requires confirmation.");
         }
-        if tokens.iter().any(|t| t.ends_with("teardown.sh")) {
+        if cmd_tokens
+            .iter()
+            .any(|t| unquote(t).ends_with("teardown.sh"))
+        {
             return Some(
                 "Running teardown.sh deletes cloud infrastructure and requires confirmation.",
             );
         }
 
         // Database destruction
-        if tokens.contains(&"drizzle-kit")
-            && (tokens.contains(&"drop")
-                || (tokens.contains(&"push") && tokens.contains(&"--force")))
+        if has_token(cmd_tokens, "drizzle-kit")
+            && (has_token(cmd_tokens, "drop")
+                || (has_token(cmd_tokens, "push") && has_token(cmd_tokens, "--force")))
         {
             return Some("Destructive Drizzle schema operation requires confirmation.");
         }
-        if tokens.contains(&"sqlx")
-            && ((tokens.contains(&"migrate") && tokens.contains(&"revert"))
-                || (tokens.contains(&"database")
-                    && (tokens.contains(&"drop") || tokens.contains(&"reset"))))
+        if has_token(cmd_tokens, "sqlx")
+            && ((has_token(cmd_tokens, "migrate") && has_token(cmd_tokens, "revert"))
+                || (has_token(cmd_tokens, "database")
+                    && (has_token(cmd_tokens, "drop") || has_token(cmd_tokens, "reset"))))
         {
             return Some("Destructive SQLx database/migration operation requires confirmation.");
         }
 
         // Git history/remote destruction
-        if tokens.first().copied() == Some("git") {
-            if tokens.contains(&"push")
-                && (tokens.contains(&"--force")
-                    || tokens.contains(&"-f")
-                    || tokens.contains(&"--force-with-lease"))
+        if first == "git" {
+            if has_token(cmd_tokens, "push")
+                && (has_token(cmd_tokens, "--force")
+                    || has_token(cmd_tokens, "--force-with-lease")
+                    || has_token(cmd_tokens, "--force-if-includes")
+                    || has_short_flag(cmd_tokens, 'f'))
             {
                 return Some("Force-pushing git history requires confirmation.");
             }
-            if tokens.contains(&"reset") && tokens.contains(&"--hard") {
+            if has_token(cmd_tokens, "reset") && has_token(cmd_tokens, "--hard") {
                 return Some(
                     "`git reset --hard` discards uncommitted work and requires confirmation.",
                 );
@@ -227,17 +249,19 @@ fn match_destructive_command(cmd: &str) -> Option<&'static str> {
         }
 
         // Docker Compose / volume data destruction
-        if tokens.first().copied() == Some("docker") {
-            if tokens.windows(2).any(|w| w == ["compose", "down"])
-                && (tokens.contains(&"-v") || tokens.contains(&"--volumes"))
+        if first == "docker" {
+            if cmd_tokens
+                .windows(2)
+                .any(|w| w[0] == "compose" && w[1] == "down")
+                && (has_token(cmd_tokens, "--volumes") || has_short_flag(cmd_tokens, 'v'))
             {
                 return Some(
                     "`docker compose down -v` deletes named volumes and requires confirmation.",
                 );
             }
-            if tokens
+            if cmd_tokens
                 .windows(2)
-                .any(|w| w == ["volume", "rm"] || w == ["volume", "prune"])
+                .any(|w| w[0] == "volume" && (w[1] == "rm" || w[1] == "prune"))
             {
                 return Some(
                     "Deleting Docker volumes removes persistent data and requires confirmation.",
@@ -246,6 +270,228 @@ fn match_destructive_command(cmd: &str) -> Option<&'static str> {
         }
     }
     None
+}
+
+fn extract_shell_c_scripts(cmd: &str) -> Vec<String> {
+    let mut scripts = Vec::new();
+    let chars: Vec<char> = cmd.chars().collect();
+    let mut i = 0usize;
+    let mut prev_word = String::new();
+    let mut cur_word = String::new();
+    let mut expect_script = false;
+
+    while i < chars.len() {
+        let ch = chars[i];
+        if expect_script {
+            if ch.is_whitespace() {
+                i += 1;
+                continue;
+            }
+            if ch == '\'' || ch == '"' {
+                let quote = ch;
+                i += 1;
+                let mut script = String::new();
+                while i < chars.len() {
+                    if chars[i] == '\\' && quote == '"' && i + 1 < chars.len() {
+                        script.push(chars[i + 1]);
+                        i += 2;
+                        continue;
+                    }
+                    if chars[i] == quote {
+                        i += 1;
+                        break;
+                    }
+                    script.push(chars[i]);
+                    i += 1;
+                }
+                if !script.is_empty() {
+                    scripts.push(script);
+                }
+            }
+            expect_script = false;
+            prev_word.clear();
+            cur_word.clear();
+            continue;
+        }
+
+        if ch == '\'' || ch == '"' {
+            let quote = ch;
+            i += 1;
+            while i < chars.len() {
+                if chars[i] == '\\' && quote == '"' && i + 1 < chars.len() {
+                    i += 2;
+                    continue;
+                }
+                if chars[i] == quote {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+
+        if ch.is_whitespace() || matches!(ch, ';' | '|' | '&' | '\n' | '(' | ')') {
+            if !cur_word.is_empty() {
+                let base_prev = prev_word.rsplit('/').next().unwrap_or(&prev_word);
+                if matches!(base_prev, "sh" | "bash" | "zsh") && cur_word == "-c" {
+                    expect_script = true;
+                }
+                prev_word = std::mem::take(&mut cur_word);
+            }
+        } else {
+            cur_word.push(ch);
+        }
+        i += 1;
+    }
+    scripts
+}
+
+fn split_shell_segments_quote_aware(cmd: &str) -> Vec<String> {
+    let mut segments = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+
+    for ch in cmd.chars() {
+        if escaped {
+            current.push(ch);
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' && quote != Some('\'') {
+            current.push(ch);
+            escaped = true;
+            continue;
+        }
+        if let Some(q) = quote {
+            current.push(ch);
+            if ch == q {
+                quote = None;
+            }
+            continue;
+        }
+        if ch == '\'' || ch == '"' {
+            quote = Some(ch);
+            current.push(ch);
+            continue;
+        }
+        if matches!(ch, ';' | '|' | '&' | '\n' | '(' | ')') {
+            if !current.trim().is_empty() {
+                segments.push(std::mem::take(&mut current));
+            } else {
+                current.clear();
+            }
+            continue;
+        }
+        current.push(ch);
+    }
+    if !current.trim().is_empty() {
+        segments.push(current);
+    }
+    segments
+}
+
+/// Tokenizes a shell segment while keeping quoted path literals intact (only stripping
+/// quote markers on single-token arguments and replacing multi-word quoted literals like
+/// commit messages with a placeholder so their inner words never match subcommands).
+fn tokenize_segment_masking_quotes(segment: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut quoted_body = String::new();
+
+    for ch in segment.chars() {
+        if escaped {
+            if quote.is_some() {
+                quoted_body.push(ch);
+            } else {
+                current.push(ch);
+            }
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' && quote != Some('\'') {
+            escaped = true;
+            continue;
+        }
+        if let Some(q) = quote {
+            if ch == q {
+                if !quoted_body.contains(char::is_whitespace) {
+                    current.push_str(&quoted_body);
+                } else {
+                    current.push_str("__QUOTED__");
+                }
+                quoted_body.clear();
+                quote = None;
+            } else {
+                quoted_body.push(ch);
+            }
+            continue;
+        }
+        if ch == '\'' || ch == '"' {
+            quote = Some(ch);
+            continue;
+        }
+        if ch.is_whitespace() {
+            if !current.is_empty() {
+                tokens.push(std::mem::take(&mut current));
+            }
+            continue;
+        }
+        current.push(ch);
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+fn strip_leading_env_and_wrappers(tokens: &[String]) -> &[String] {
+    let mut idx = 0usize;
+    while idx < tokens.len() {
+        let tok = tokens[idx].as_str();
+        if is_env_assignment(tok) {
+            idx += 1;
+            continue;
+        }
+        if matches!(tok, "sudo" | "env" | "command") {
+            idx += 1;
+            while idx < tokens.len() && tokens[idx].starts_with('-') {
+                idx += 1;
+            }
+            continue;
+        }
+        break;
+    }
+    &tokens[idx..]
+}
+
+fn is_env_assignment(tok: &str) -> bool {
+    let Some((name, _)) = tok.split_once('=') else {
+        return false;
+    };
+    !name.is_empty()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+}
+
+fn has_token(tokens: &[String], needle: &str) -> bool {
+    tokens.iter().any(|t| t == needle)
+}
+
+fn has_short_flag(tokens: &[String], flag: char) -> bool {
+    tokens
+        .iter()
+        .any(|t| t.starts_with('-') && !t.starts_with("--") && t.len() > 1 && t[1..].contains(flag))
+}
+
+fn unquote(tok: &str) -> &str {
+    tok.trim_matches('"').trim_matches('\'')
 }
 
 fn handle_post_edit(raw: &str) -> Result<()> {
@@ -983,15 +1229,23 @@ mod tests {
         for destructive in [
             "terraform destroy",
             "cd infra/gcp && ./scripts/teardown.sh",
+            "sh \"./infra/gcp/scripts/teardown.sh\"",
+            "sh -c 'terraform destroy -auto-approve'",
+            "bash -c \"git reset --hard HEAD~1\"",
             "pnpm exec drizzle-kit drop",
             "pnpm exec drizzle-kit push --force",
             "sqlx migrate revert",
             "sqlx database drop -y",
             "git push --force origin main",
             "git push -f",
-            "git reset --hard HEAD~1",
+            "git push -uf origin main",
+            "git push --force-if-includes origin main",
+            "GIT_SSH_COMMAND=ssh git push -f origin main",
+            "(cd repo && git reset --hard HEAD~1)",
             "docker compose down -v",
-            "docker volume rm pgdata",
+            "docker compose down -vf",
+            "COMPOSE_PROFILES=dev docker compose down --volumes",
+            "sudo docker volume rm pgdata",
             "docker volume prune -f",
         ] {
             let reason = handle_pre_tool(
@@ -1015,7 +1269,8 @@ mod tests {
             "git status",
             "git push origin feat/v2.3",
             "git commit -m \"feat: mention terraform destroy in docs\"",
-            "echo \"docker compose down -v\"",
+            "git commit -m \"docs: explain a && terraform destroy and git push -f\"",
+            "echo \"foo; docker compose down -v\"",
             "docker compose down",
             "terraform plan",
             "pnpm exec drizzle-kit generate",

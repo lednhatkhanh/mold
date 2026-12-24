@@ -1,16 +1,35 @@
 //! Opt-in local development `compose.yaml` scaffolding (Postgres + optional Valkey).
 
+use std::fs;
 use std::path::Path;
 
 use anyhow::Result;
 
 use super::templates::{FileMode, TemplateWriter};
 
+const VALKEY_SERVICE_BLOCK: &str = r#"  cache:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - valkeydata:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s"#;
+
 /// Scaffolds `compose.yaml` and `.env.example` aligned with global `docker-compose-patterns`.
+///
+/// When `with_redis` is `true` and `compose.yaml` / `.env.example` already exist without
+/// Valkey/Redis, non-destructively splices the `cache` service, `valkeydata:` volume, and
+/// `REDIS_*` entries without overwriting custom user configuration.
 ///
 /// # Errors
 ///
-/// Returns an error if writing `compose.yaml` or `.env.example` fails.
+/// Returns an error if reading or writing `compose.yaml` or `.env.example` fails.
 pub fn scaffold_compose(
     root: &Path,
     project_name: &str,
@@ -18,22 +37,75 @@ pub fn scaffold_compose(
     writer: &mut TemplateWriter,
 ) -> Result<()> {
     let db_name = project_name.replace('-', "_");
-    writer.write_rendered(
-        &root.join("compose.yaml"),
-        &build_compose_yaml(&db_name, with_redis),
-        FileMode::Regular,
-    )?;
-    writer.write_rendered(
-        &root.join(".env.example"),
-        &build_env_example(&db_name, with_redis),
-        FileMode::Regular,
-    )?;
+    let compose_path = root.join("compose.yaml");
+    let env_path = root.join(".env.example");
+
+    if with_redis && compose_path.is_file() {
+        let existing = fs::read_to_string(&compose_path)?;
+        if !existing.contains("valkey") && !existing.contains("\n  cache:") {
+            let upgraded = append_valkey_to_compose(&existing);
+            writer.write_rendered_force(&compose_path, &upgraded, FileMode::Regular)?;
+        }
+    } else {
+        writer.write_rendered(
+            &compose_path,
+            &build_compose_yaml(&db_name, with_redis),
+            FileMode::Regular,
+        )?;
+    }
+
+    if with_redis && env_path.is_file() {
+        let mut existing = fs::read_to_string(&env_path)?;
+        if !existing.contains("REDIS_URL=") {
+            if !existing.ends_with('\n') {
+                existing.push('\n');
+            }
+            if !existing.contains("REDIS_PORT=") {
+                existing.push_str("REDIS_PORT=6379\n");
+            }
+            existing.push_str("REDIS_URL=redis://127.0.0.1:6379\n");
+            writer.write_rendered_force(&env_path, &existing, FileMode::Regular)?;
+        }
+    } else {
+        writer.write_rendered(
+            &env_path,
+            &build_env_example(&db_name, with_redis),
+            FileMode::Regular,
+        )?;
+    }
     Ok(())
+}
+
+fn append_valkey_to_compose(existing: &str) -> String {
+    let mut out = if let Some(idx) = existing.find("\nvolumes:") {
+        let before = existing[..idx].trim_end_matches('\n');
+        let after = &existing[idx..];
+        format!("{before}\n\n{VALKEY_SERVICE_BLOCK}\n{after}")
+    } else {
+        let trimmed = existing.trim_end_matches('\n');
+        format!("{trimmed}\n\n{VALKEY_SERVICE_BLOCK}\n\nvolumes:\n")
+    };
+
+    if !out.contains("valkeydata:") {
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str("  valkeydata:\n");
+    }
+    out
 }
 
 /// Renders a canonical Docker Compose v2 `compose.yaml` with pinned tags & healthchecks.
 #[must_use]
 pub fn build_compose_yaml(db_name: &str, with_redis: bool) -> String {
+    let pg_check = format!(
+        "[\"CMD-SHELL\", \"pg_isready -U $${{POSTGRES_USER:-app}} -d $${{POSTGRES_DB:-{db_name}}}\"]"
+    );
+    let pg_test = if 12 + pg_check.len() > 100 {
+        format!("      test:\n        {pg_check}")
+    } else {
+        format!("      test: {pg_check}")
+    };
     let mut services = vec![format!(
         r#"  db:
     image: postgres:17-alpine
@@ -47,7 +119,7 @@ pub fn build_compose_yaml(db_name: &str, with_redis: bool) -> String {
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${{POSTGRES_USER:-app}} -d $${{POSTGRES_DB:-{db_name}}}"]
+{pg_test}
       interval: 5s
       timeout: 3s
       retries: 3
@@ -57,22 +129,7 @@ pub fn build_compose_yaml(db_name: &str, with_redis: bool) -> String {
     let mut volumes = vec!["  pgdata:".to_owned()];
 
     if with_redis {
-        services.push(
-            r#"  cache:
-    image: valkey/valkey:8-alpine
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
-    volumes:
-      - valkeydata:/data
-    healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 3
-      start_period: 10s"#
-                .to_owned(),
-        );
+        services.push(VALKEY_SERVICE_BLOCK.to_owned());
         volumes.push("  valkeydata:".to_owned());
     }
 
