@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.3.3] — 2026-12-25
+
+### Changed
+- **Upstream toolchain & package baseline refresh:**
+  - Advanced Rust stable baseline, `rust-toolchain.toml`, and Mold MSRV from `1.100.1` (`1.100`) to **`1.101.0`** (`1.101`, Edition 2024).
+  - Updated `baseline.json` and offline fallback defaults to the latest mature releases: `better-auth` `1.7.32` (exact-pinned), `knip` `6.58.0`, `next-safe-action` `8.7.5`, `@axe-core/playwright` `4.14.1` fallback, `moonrepo/moon` skill repo commit `4387e5cedd86`, and `pnpm-agent-skills` doc hash.
+- **Mold CLI crate upgrades (`Cargo.toml` / `Cargo.lock`):**
+  - Upgraded `reqwest` (`0.12` → `0.13`, `rustls-tls` → `rustls`), `sha2` (`0.10` → `0.11`), and `toml` (`0.8` → `1`, migrating Cargo manifest parsing from `toml::Value::from_str` to `toml::from_str::<toml::Table>`), and aligned the `mold-upstream-checker/2.3` user agent.
+
+---
+
 ## [2.3.2] — 2026-12-24
 
 ### Fixed

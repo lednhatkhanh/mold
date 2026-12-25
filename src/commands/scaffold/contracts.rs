@@ -156,7 +156,7 @@ fn discover_workspace_rust_crates(root: &Path) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     let root_cargo_path = root.join("Cargo.toml");
     if let Ok(raw) = fs::read_to_string(&root_cargo_path)
-        && let Ok(parsed) = raw.parse::<toml::Value>()
+        && let Ok(parsed) = toml::from_str::<toml::Table>(&raw)
         && let Some(members) = parsed
             .get("workspace")
             .and_then(|w| w.get("members"))
@@ -775,8 +775,7 @@ fn ensure_rust_openapi_export(
     }
 
     let cargo_raw = fs::read_to_string(&cargo_path)?;
-    let crate_name = cargo_raw
-        .parse::<toml::Value>()
+    let crate_name = toml::from_str::<toml::Table>(&cargo_raw)
         .ok()
         .and_then(|v| v.get("package")?.get("name")?.as_str().map(str::to_owned))
         .unwrap_or_else(|| api_target.moon_project_id.clone());

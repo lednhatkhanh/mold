@@ -249,7 +249,7 @@ fn build_catalog(
 ) -> BTreeMap<String, String> {
     let mut catalog = BTreeMap::new();
     let entries: [(&str, &str, &str); 27] = [
-        ("@axe-core/playwright", "4.10.2", "latest"),
+        ("@axe-core/playwright", "4.14.1", "latest"),
         ("@playwright/test", "1.66.1", "latest"),
         ("@shadcn/lint", "0.2.5", "latest"),
         ("@tailwindcss/postcss", "4.3.5", "latest"),
@@ -257,10 +257,10 @@ fn build_catalog(
         ("cn", "0.5.2", "latest"),
         ("es-toolkit", "1.54.0", "latest"),
         ("foxact", "0.3.14", "latest"),
-        ("knip", "6.57.0", "latest"),
+        ("knip", "6.58.0", "latest"),
         ("lefthook", "2.3.3", "latest"),
         ("next", "16.5.3", "latest"),
-        ("next-safe-action", "8.7.4", "latest"),
+        ("next-safe-action", "8.7.5", "latest"),
         ("oxfmt", "0.84.0", "latest"),
         ("oxlint", "1.99.0", "latest"),
         ("oxlint-tsgolint", "7.1.2000", "latest"),
@@ -330,7 +330,7 @@ fn build_catalog(
     if args.auth {
         catalog.insert(
             "better-auth".to_owned(),
-            pkg_version_spec(baseline, "better-auth", "1.7.31", "latest"),
+            pkg_version_spec(baseline, "better-auth", "1.7.32", "latest"),
         );
     }
 

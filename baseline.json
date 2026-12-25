@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T12:56:21.081945Z",
+  "generatedAt": "2026-12-25T15:11:04.045209Z",
   "nodeLts": {
     "url": "https://nodejs.org/dist/index.json",
     "version": "v26.15.1",
@@ -9,9 +9,9 @@
   },
   "rustStable": {
     "url": "https://static.rust-lang.org/dist/channel-rust-stable.toml",
-    "version": "1.100.1",
+    "version": "1.101.0",
     "edition": "2024",
-    "date": "2026-11-27"
+    "date": "2026-12-24"
   },
   "terraform": {
     "version": "1.17.3",
@@ -69,7 +69,7 @@
       "name": "better-auth",
       "pinnedUnstable": true,
       "versions": {
-        "latest": "1.7.31"
+        "latest": "1.7.32"
       },
       "pnpmSkills": []
     },
@@ -125,7 +125,7 @@
       "name": "knip",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "6.57.0"
+        "latest": "6.58.0"
       }
     },
     "lefthook": {
@@ -147,7 +147,7 @@
       "name": "next-safe-action",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "8.7.4"
+        "latest": "8.7.5"
       },
       "pnpmSkills": []
     },
@@ -637,7 +637,7 @@
       "url": "https://pnpm.io/agent-skills",
       "status": 200,
       "lastUpdated": null,
-      "hash": "8951d57f60fda318"
+      "hash": "79b8cf461f7a3e68"
     },
     "pnpm-supply-chain": {
       "id": "pnpm-supply-chain",
@@ -747,8 +747,8 @@
     "moon-debug-task": {
       "id": "moon-debug-task",
       "githubRepo": "moonrepo/moon",
-      "headSha": "c9320593cd79",
-      "committedAt": "2026-12-23T21:28:26Z"
+      "headSha": "4387e5cedd86",
+      "committedAt": "2026-12-25T05:42:01Z"
     },
     "next-safe-action": {
       "id": "next-safe-action",

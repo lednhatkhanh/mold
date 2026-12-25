@@ -23,7 +23,7 @@ pub struct RustScaffoldSpec<'a> {
     pub crate_name: &'a str,
     /// Rust crate identifier (snake_case).
     pub crate_ident: &'a str,
-    /// Target Rust toolchain version (e.g. `1.100.1`).
+    /// Target Rust toolchain version (e.g. `1.101.0`).
     pub rust_version: &'a str,
     /// Target Rust edition (e.g. `2024`).
     pub rust_edition: &'a str,
