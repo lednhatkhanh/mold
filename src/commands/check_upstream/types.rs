@@ -114,7 +114,7 @@ pub struct NodeLtsSnapshot {
 pub struct RustStableSnapshot {
     /// Channel manifest URL.
     pub url: String,
-    /// Rust version (e.g. `1.100.1`).
+    /// Rust version (e.g. `1.101.0`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// Active Rust edition.

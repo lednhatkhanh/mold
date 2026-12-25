@@ -158,7 +158,7 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
             .rust_stable
             .as_ref()
             .and_then(|r| r.version.as_deref())
-            .unwrap_or("1.100.1"),
+            .unwrap_or("1.101.0"),
     );
     let rust_edition = baseline
         .rust_stable

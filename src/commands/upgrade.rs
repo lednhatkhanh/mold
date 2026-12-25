@@ -162,7 +162,7 @@ pub fn upgrade_project(mold_root: &Path, args: &UpgradeArgs) -> Result<UpgradeRe
             .rust_stable
             .as_ref()
             .and_then(|r| r.version.as_deref())
-            .unwrap_or("1.100.1"),
+            .unwrap_or("1.101.0"),
     );
 
     let init_templates = mold_root.join("skills/mold-init/resources/templates");

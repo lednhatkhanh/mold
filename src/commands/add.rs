@@ -141,7 +141,7 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
                     &root,
                     &app_root,
                     "better-auth",
-                    &pkg_version_spec(&baseline, "better-auth", "1.7.31", "latest"),
+                    &pkg_version_spec(&baseline, "better-auth", "1.7.32", "latest"),
                     false,
                 )?;
                 let auth_templates = mold_root.join("skills/mold-add-auth/resources");
@@ -268,7 +268,7 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
             .rust_stable
             .as_ref()
             .and_then(|r| r.version.as_deref())
-            .unwrap_or("1.100.1");
+            .unwrap_or("1.101.0");
         let rust_edition = baseline
             .rust_stable
             .as_ref()
@@ -392,7 +392,7 @@ fn detect_existing_db(app_root: &Path, rust_root: &Path) -> bool {
 }
 
 fn extract_crate_name(cargo_toml: &str) -> Option<String> {
-    let parsed: toml::Value = cargo_toml.parse().ok()?;
+    let parsed: toml::Table = toml::from_str(cargo_toml).ok()?;
     parsed
         .get("package")?
         .get("name")?

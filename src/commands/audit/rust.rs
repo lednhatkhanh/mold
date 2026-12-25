@@ -12,13 +12,12 @@ pub(super) fn audit_rust(project_root: &Path, rust_root: &Path, findings: &mut V
     let root_cargo = fs::read_to_string(&root_cargo_path).unwrap_or_default();
 
     let member_dirs = resolve_cargo_workspace_members(project_root, rust_root, &root_cargo);
-    let is_workspace = root_cargo
-        .parse::<toml::Value>()
-        .ok()
+    let parsed_root: Option<toml::Table> = toml::from_str(&root_cargo).ok();
+    let is_workspace = parsed_root
+        .as_ref()
         .is_some_and(|v| v.get("workspace").is_some());
-    let workspace_has_2024 = root_cargo
-        .parse::<toml::Value>()
-        .ok()
+    let workspace_has_2024 = parsed_root
+        .as_ref()
         .and_then(|v| {
             v.get("workspace")?
                 .get("package")?
@@ -248,7 +247,7 @@ fn resolve_cargo_workspace_members(
     root_cargo: &str,
 ) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Ok(parsed) = root_cargo.parse::<toml::Value>()
+    if let Ok(parsed) = toml::from_str::<toml::Table>(root_cargo)
         && let Some(members) = parsed
             .get("workspace")
             .and_then(|w| w.get("members"))
