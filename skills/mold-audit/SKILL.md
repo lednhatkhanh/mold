@@ -2,7 +2,7 @@
 name: mold-audit
 description: >-
   Audits an existing repository (Next.js, Rust, Moon monorepo, OpenAPI contracts, Compose, or GCP Terraform)
-  against Mold v3.0 standards, flags legacy Turborepo repos for Moon migration,
+  against Mold v3.1 standards, flags legacy Turborepo repos for Moon migration,
   checks Antigravity-only harness hygiene (24,000-byte AGENTS.md cap, stray agent
   files), and checks global-vs-project skill hygiene without silently modifying
   files. Use when reviewing, checking, or bringing an existing repo up to Mold standards.
@@ -10,7 +10,7 @@ description: >-
 
 # mold-audit
 
-Audit an existing repository against **Mold v3.0** rules (see `SPEC.md` at the Mold plugin root) and produce a prioritized, read-only gap report before making any edits. The native Rust auditor auto-detects which stacks exist (`package.json`, `Cargo.toml`, `.moon/`, `compose.yaml`, `infra/gcp/terraform.tf`, or legacy `turbo.json`) so unrelated checks never fire false positives.
+Audit an existing repository against **Mold v3.1** rules (see `SPEC.md` at the Mold plugin root) and produce a prioritized, read-only gap report before making any edits. The native Rust auditor auto-detects which stacks exist (`package.json`, `Cargo.toml`, `.moon/`, `compose.yaml`, `infra/gcp/terraform.tf`, or legacy `turbo.json`) so unrelated checks never fire false positives.
 
 > **Isolated review option:** For large repos or deep architectural audits, delegate to the read-only **`mold-auditor`** subagent (`agents/mold-auditor.md`) so the full file inspection runs in a separate context window without bloating the main chat.
 
@@ -41,7 +41,7 @@ Audit an existing repository against **Mold v3.0** rules (see `SPEC.md` at the M
    pnpm exec moon extension add migrate-turborepo
    pnpm exec moon ext migrate-turborepo -- --cleanup
    ```
-   Then remove `migrate-turborepo` from `.moon/extensions.yml`, remove `"turbo"` and stale `.turbo` config references, sync Mold's harness/tasks non-destructively via `<mold-root>/bin/mold upgrade --dry-run` → `<mold-root>/bin/mold upgrade --cleanup-legacy`, and install `pnpm dlx skills add moonrepo/moon --skill debug-task -a antigravity -p -y`.
+   Then remove `migrate-turborepo` from `.moon/extensions.yml`, remove `"turbo"` and stale `.turbo` config references, sync Mold's harness/tasks non-destructively via `<mold-root>/bin/mold upgrade --dry-run` → `<mold-root>/bin/mold upgrade --cleanup-legacy`, and install `pnpm dlx skills add titon/moon --skill debug-task -a antigravity -p -y`.
 
 4. **Non-destructive harness upgrades (`mold upgrade` / `mold sync-harness`):**
    To update `.agents/hooks.json`, `.prototools`, `.moon/toolchains.yml`, and `.moon/tasks/*.yml` (plus optional `--catalog` bumps without downgrading higher pinned floors, and `--cleanup-legacy` removal of old `.agents/hooks/*.ts`, unscoped `es-toolkit` maintainer skills, and stale `skills-lock.json` entries) without touching app code or `AGENTS.md`:

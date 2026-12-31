@@ -50,7 +50,7 @@ pub enum Topology {
     Monorepo,
 }
 
-/// Supported application stacks in Mold v3.0.
+/// Supported application stacks in Mold v3.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, ValueEnum)]
 pub enum Stack {
     /// Next.js App Router + TypeScript.

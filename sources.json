@@ -125,7 +125,7 @@
     { "id": "lefthook-llms", "url": "https://lefthook.dev/llms.txt", "kind": "text" }
   ],
   "skillRepos": [
-    { "id": "moon-debug-task", "githubRepo": "moonrepo/moon", "installCmd": "pnpm dlx skills add moonrepo/moon --skill debug-task -a antigravity -p -y", "notes": "Moon monorepo mode only; always pass --skill debug-task -a antigravity" },
+    { "id": "moon-debug-task", "githubRepo": "titon/moon", "installCmd": "pnpm dlx skills add titon/moon --skill debug-task -a antigravity -p -y", "notes": "Moon monorepo mode only; always pass --skill debug-task -a antigravity" },
     { "id": "react-aria", "installCmd": "pnpm dlx skills add https://react-aria.adobe.com -a antigravity -p -y", "notes": "Next.js UI primitive layer" },
     { "id": "next-safe-action", "githubRepo": "next-safe-action/skills", "installCmd": "pnpm dlx skills add next-safe-action/skills -a antigravity -p --exclude safe-action-forms -y", "notes": "Exclude safe-action-forms; conditionally include better-auth/tanstack-query skills" },
     { "id": "es-toolkit", "githubRepo": "toss/es-toolkit", "installCmd": "pnpm dlx skills add toss/es-toolkit --skill guide --skill migrate --skill recommend -a antigravity -p -y", "notes": "Scope to consumer skills (guide, migrate, recommend); apply native-JS/TS-first restraint rule" },

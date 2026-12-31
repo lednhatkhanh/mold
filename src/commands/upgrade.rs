@@ -150,7 +150,7 @@ pub fn upgrade_project(mold_root: &Path, args: &UpgradeArgs) -> Result<UpgradeRe
             .packages
             .get("pnpm")
             .and_then(|p| p.versions.get("latest"))
-            .map_or("12.30.1", String::as_str),
+            .map_or("12.31.0", String::as_str),
     );
     let moon_version = baseline
         .packages

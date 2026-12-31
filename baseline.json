@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T15:11:04.045209Z",
+  "generatedAt": "2026-12-31T15:17:01.914262Z",
   "nodeLts": {
     "url": "https://nodejs.org/dist/index.json",
     "version": "v26.15.1",
@@ -61,7 +61,7 @@
       "name": "@tanstack/react-query",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "5.108.9"
+        "latest": "5.109.0"
       },
       "pnpmSkills": []
     },
@@ -125,7 +125,7 @@
       "name": "knip",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "6.58.0"
+        "latest": "6.59.0"
       }
     },
     "lefthook": {
@@ -163,21 +163,21 @@
       "name": "orval",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "8.55.0"
+        "latest": "8.57.0"
       }
     },
     "oxfmt": {
       "name": "oxfmt",
       "pinnedUnstable": true,
       "versions": {
-        "latest": "0.84.0"
+        "latest": "0.85.0"
       }
     },
     "oxlint": {
       "name": "oxlint",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "1.99.0"
+        "latest": "1.100.0"
       },
       "pnpmSkills": []
     },
@@ -192,7 +192,7 @@
       "name": "pnpm",
       "pinnedUnstable": false,
       "versions": {
-        "latest": "12.30.1"
+        "latest": "12.31.0"
       }
     },
     "react": {
@@ -309,11 +309,11 @@
     },
     "thiserror": {
       "name": "thiserror",
-      "version": "2.0.24"
+      "version": "2.0.27"
     },
     "tokio": {
       "name": "tokio",
-      "version": "1.55.0"
+      "version": "1.55.1"
     },
     "tower": {
       "name": "tower",
@@ -455,7 +455,7 @@
       "url": "https://titon.dev/moon/docs/skills/debug-task.mdx",
       "status": 200,
       "lastUpdated": null,
-      "hash": "6c76a4488577d31f"
+      "hash": "0484b1371adff933"
     },
     "moon-docs": {
       "id": "moon-docs",
@@ -469,14 +469,14 @@
       "url": "https://titon.dev/moon/docs/guides/mcp.mdx",
       "status": 200,
       "lastUpdated": null,
-      "hash": "28c64e3be0ec1e2d"
+      "hash": "b26fdd86b9d584d2"
     },
     "moon-migrate-turborepo": {
       "id": "moon-migrate-turborepo",
       "url": "https://titon.dev/moon/docs/extensions/migrate-turborepo.mdx",
       "status": 200,
       "lastUpdated": null,
-      "hash": "0be5ebf0f0985dc0"
+      "hash": "ae384b173ed474f0"
     },
     "moon-recipes": {
       "id": "moon-recipes",
@@ -511,14 +511,14 @@
       "url": "https://next-safe-action.dev/llms.txt",
       "status": 200,
       "lastUpdated": null,
-      "hash": "8b84930f5058a981"
+      "hash": "daf85870499721ac"
     },
     "next-safe-action-skills": {
       "id": "next-safe-action-skills",
       "url": "https://next-safe-action.dev/docs/ai-skills",
       "status": 200,
       "lastUpdated": null,
-      "hash": "64fb484d5a07028d"
+      "hash": "b857d31a5698f306"
     },
     "nextjs-agent-rules": {
       "id": "nextjs-agent-rules",
@@ -741,20 +741,20 @@
     "es-toolkit": {
       "id": "es-toolkit",
       "githubRepo": "toss/es-toolkit",
-      "headSha": "e37c4e762966",
-      "committedAt": "2026-12-24T00:27:25Z"
+      "headSha": "51282f4930b9",
+      "committedAt": "2026-12-31T02:17:32Z"
     },
     "moon-debug-task": {
       "id": "moon-debug-task",
-      "githubRepo": "moonrepo/moon",
-      "headSha": "4387e5cedd86",
-      "committedAt": "2026-12-25T05:42:01Z"
+      "githubRepo": "titon/moon",
+      "headSha": "2c6f48ed6c09",
+      "committedAt": "2026-12-30T22:44:31Z"
     },
     "next-safe-action": {
       "id": "next-safe-action",
       "githubRepo": "next-safe-action/skills",
-      "headSha": "552724c9b3fd",
-      "committedAt": "2026-12-14T19:01:57Z"
+      "headSha": "6cb3f01c866f",
+      "committedAt": "2026-12-27T02:03:54Z"
     }
   }
 }

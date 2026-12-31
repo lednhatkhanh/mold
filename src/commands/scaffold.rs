@@ -70,7 +70,7 @@ pub fn run(mold_root: &Path, args: &ScaffoldArgs) -> Result<()> {
     };
 
     println!(
-        "Scaffolded Mold v3.0 project \"{project_name}\" ({topology_label} | stacks: {}{}) into {}",
+        "Scaffolded Mold v3.1 project \"{project_name}\" ({topology_label} | stacks: {}{}) into {}",
         stacks_label.join(","),
         if args.terraform { " + terraform" } else { "" },
         args.target.display()
@@ -97,7 +97,7 @@ pub fn run(mold_root: &Path, args: &ScaffoldArgs) -> Result<()> {
     Ok(())
 }
 
-/// Scaffolds a Mold v3.0 project deterministically.
+/// Scaffolds a Mold v3.1 project deterministically.
 ///
 /// # Errors
 ///
@@ -146,7 +146,7 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
             .packages
             .get("pnpm")
             .and_then(|p| p.versions.get("latest"))
-            .map_or("12.30.1", String::as_str),
+            .map_or("12.31.0", String::as_str),
     );
     let moon_version = baseline
         .packages
@@ -396,8 +396,7 @@ fn compute_skill_plan(
             reused_global_skills.push("debug-task".to_owned());
         } else {
             skill_commands.push(
-                "pnpm dlx skills add moonrepo/moon --skill debug-task -a antigravity -p -y"
-                    .to_owned(),
+                "pnpm dlx skills add titon/moon --skill debug-task -a antigravity -p -y".to_owned(),
             );
         }
     }

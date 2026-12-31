@@ -1,6 +1,6 @@
-# Mold — Specification & Decision Log (v3.0)
+# Mold — Specification & Decision Log (v3.1)
 
-> **Status:** Approved v3.0 · 2026-12-31 (**100% Antigravity-only**, **100% native Rust CLI**, TS `no-unsafe-*` & Rust `undocumented_unsafe_blocks`, Vitest AI testing rules & `restoreMocks`, build-time OpenAPI → TS `packages/contracts/`, opt-in local dev `compose.yaml`, isolated `mold-auditor` subagent, opt-in `PreToolUse` safety hooks with Loom coexistence, zero-command agent inference, `mold add`, `mold upgrade`, Moon monorepos, GCP Terraform; Go remains in `ROADMAP.md`)
+> **Status:** Approved v3.1 · 2026-12-31 (**100% Antigravity-only**, **100% native Rust CLI**, TS `no-unsafe-*` & Rust `undocumented_unsafe_blocks`, Vitest AI testing rules & `restoreMocks`, build-time OpenAPI → TS `packages/contracts/`, opt-in local dev `compose.yaml`, isolated `mold-auditor` subagent, opt-in `PreToolUse` safety hooks with Loom coexistence, zero-command agent inference, `mold add`, `mold upgrade`, Moon monorepos, GCP Terraform; Go remains in `ROADMAP.md`)
 > **Repository:** `/Users/klausle/workspace/mold`
 
 ---
@@ -31,7 +31,7 @@
 | **Target agent** | **Antigravity-only** (`~/.gemini/config/`, `.agents/`, `-a antigravity`, exact `24,000`-byte `AGENTS.md` cap, 3 `suggestedPrompts`) | No `CLAUDE.md`, `.cursor/`, `.codex/`, or multi-agent shims; `mold audit` flags stray non-Antigravity agent files as `hygiene` |
 | **Plugin activation** | Symlinked at `~/.gemini/config/plugins/mold` → `/Users/klausle/workspace/mold` | Live edits apply immediately; `bin/mold` auto-rebuilds if `src/` or `Cargo.toml` changes; `check-skills` excludes `plugin:mold` |
 | **Repo topology** | **Agent-inferred** (or 1-click `ask_question`): `single` vs. **Moon** `monorepo` (`.moon/` workspace) | Zero monorepo overhead on single-stack repos; Turborepo dropped completely |
-| **Supported stacks (v3.0)** | `nextjs`, `rust`, plus opt-in `contracts`, `compose`, `terraform` (Go is deferred to [ROADMAP.md](./ROADMAP.md)) | Standalone Rust has zero Node/pnpm/Next.js/Moon files; standalone Next.js has zero Rust/Moon/Terraform files |
+| **Supported stacks (v3.1)** | `nextjs`, `rust`, plus opt-in `contracts`, `compose`, `terraform` (Go is deferred to [ROADMAP.md](./ROADMAP.md)) | Standalone Rust has zero Node/pnpm/Next.js/Moon files; standalone Next.js has zero Rust/Moon/Terraform files |
 | **Rust baseline** | Latest stable Rust (`rust-toolchain.toml`, `edition = "2024"`), **named modules** (`clippy::mod_module_files = "deny"`, zero `mod.rs`), stateless core (`axum`, `tokio`, `tower-http`, `utoipa` + Scalar, `jiff`, `bon`, `thiserror`, `anyhow`, `tracing`, `secrecy`, `uuid` v7) | **Opt-in (agent-decided):** `--rust-db` (`sqlx` `tls-rustls` + `jiff-sqlx` + `migrations/` + `testcontainers-modules`), `--rust-cache` (`moka::future::Cache`). Reuses global `rust-best-practices`, `rust-review`, `postgres`, `docker-build-strategies` |
 | **GCP Terraform** | Opt-in `infra/gcp/` (Cloud Run v2, Artifact Registry, least-privilege IAM, conditional Secret Manager `database_url` & Cloud SQL) with `scripts/setup.sh`, two-phase `scripts/teardown.sh`, `disable_on_destroy = false`, offline `mock_provider` `tests/*.tftest.hcl` | Reuses global `terraform-style-guide`, `terraform-test`, `refactor-module`, `gcloud` |
 | **Node & pnpm (Next.js)** | Latest active Node.js LTS, ESM-only (`"type": "module"`), pnpm 12+ (`catalog`, `minimumReleaseAge: 1440`, explicit `allowBuilds`, global `skills.dirs`) | Exact-pin all `0.x`, `beta`, and `rc` dependencies |
@@ -56,14 +56,14 @@
   - Rust / Docker: `rust-best-practices`, `rust-review`, `docker-build-strategies`.
   - Terraform / GCP: `terraform-style-guide`, `terraform-test`, `refactor-module`, `gcloud`.
 - **Project-only skills (always installed with `-a antigravity -p -y`):**
-  - Moon monorepo: `moonrepo/moon --skill debug-task -a antigravity -p -y`
+  - Moon monorepo: `titon/moon --skill debug-task -a antigravity -p -y`
   - Next.js: `https://react-aria.adobe.com`, `next-safe-action/skills --exclude safe-action-forms`, `toss/es-toolkit --skill guide --skill migrate --skill recommend`
   - Auth: `better-auth/skills` (no Better Auth MCP)
   - Drizzle: `pnpm approve drizzle-kit` (pnpm 12 native skill, no Drizzle MCP)
 
 ---
 
-## 4. Mold Plugin Layout (v3.0 — 100% Rust Toolchain)
+## 4. Mold Plugin Layout (v3.1 — 100% Rust Toolchain)
 
 ```text
 /Users/klausle/workspace/mold/
