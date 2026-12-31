@@ -36,9 +36,9 @@ struct ToolCallPayload {
 
 #[derive(Debug, Default, Deserialize)]
 struct ToolCallArgs {
-    #[serde(rename = "Path")]
+    #[serde(rename = "Path", alias = "path")]
     path: Option<String>,
-    #[serde(rename = "CommandLine")]
+    #[serde(rename = "CommandLine", alias = "command")]
     command_line: Option<String>,
     #[serde(rename = "Cwd", alias = "cwd")]
     cwd: Option<String>,
@@ -1597,5 +1597,43 @@ mod tests {
             res_into_loom.is_none(),
             "cross-repo cd into Loom repo should defer git to Loom"
         );
+    }
+
+    #[test]
+    fn hooks_accept_lowercase_path_and_command_aliases() {
+        let tmp = TempDir::new().expect("tempdir");
+        let artifact = tmp.path().join("artifacts");
+        let rs_file = tmp.path().join("lib.rs");
+        fs::write(&rs_file, "pub fn ok() {}\n").expect("write rs");
+
+        handle_post_edit(
+            &serde_json::json!({
+                "conversationId": "alias-conv",
+                "artifactDirectoryPath": artifact,
+                "toolCall": { "name": "edit_file", "args": { "path": rs_file } }
+            })
+            .to_string(),
+        )
+        .expect("lowercase path post_edit");
+
+        let marker = dirty_marker_path(Some("alias-conv"), artifact.to_str());
+        let legacy = legacy_dirty_marker_path(Some("alias-conv"), artifact.to_str());
+        assert_eq!(
+            consume_dirty_files(&marker, &legacy),
+            vec![rs_file.display().to_string()]
+        );
+
+        let res = handle_pre_tool(
+            &serde_json::json!({
+                "cwd": tmp.path(),
+                "toolCall": {
+                    "name": "run_command",
+                    "args": { "command": "terraform destroy -auto-approve" }
+                }
+            })
+            .to_string(),
+        )
+        .expect("lowercase command pre_tool");
+        assert!(res.is_some(), "lowercase command alias must still guard");
     }
 }

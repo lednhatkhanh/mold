@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [3.1.1] — 2026-12-31
+
+### Fixed
+- **Zero-skill natural-language auto-activation across Mold skills & `AGENTS.md`:**
+  - Broadened `SKILL.md` frontmatter trigger descriptions across `mold-init`, `mold-audit`, `mold-add-rust`, `mold-add-drizzle`, `mold-add-auth`, and `mold-add-terraform` so Antigravity activates them automatically on natural project/feature requests even when the user does not explicitly mention "Mold" or invoke a skill name.
+  - Updated `compose_agents_md` in `src/commands/scaffold/templates.rs` to instruct agents to apply matching Mold skills (`mold-add-*`, `mold-audit`) automatically without waiting for the user to name a skill.
+- **Preserved already-enabled `pre-tool-safety-guard` and validated JSON during `mold init`:**
+  - `scaffold_project` now preserves an existing enabled `pre-tool-safety-guard` (alongside custom hooks such as Loom's `loom-git-guard`) when re-running `mold init` without `--safety-hooks`, and refuses to silently overwrite malformed `.agents/hooks.json`.
+- **Case-resilient Antigravity hook payloads (`mold hook`):**
+  - Added lowercase `path` and `command` serde aliases alongside `Path` and `CommandLine` in `ToolCallArgs` (`src/commands/hook.rs`) so `post-edit`, `on-stop`, and `pre-tool` hooks stay resilient across payload casing variants.
+
+---
+
 ## [3.1.0] — 2026-12-31
 
 ### Changed

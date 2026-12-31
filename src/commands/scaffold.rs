@@ -242,18 +242,31 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
         FileMode::Regular,
     )?;
     let hooks_raw = fs::read_to_string(init_templates.join("hooks.json.tmpl"))?;
-    let hooks_content = if args.safety_hooks {
-        templates::set_safety_guard_enabled(&hooks_raw, true)
-    } else {
-        hooks_raw
-    };
     let hooks_path = root.join(".agents/hooks.json");
     if hooks_path.is_file() {
         let existing_hooks = fs::read_to_string(&hooks_path)?;
+        let _: serde_json::Value = serde_json::from_str(&existing_hooks).with_context(|| {
+            format!(
+                "malformed {} (refusing to overwrite custom hooks)",
+                hooks_path.display()
+            )
+        })?;
+        let keep_safety_enabled =
+            args.safety_hooks || templates::is_safety_guard_enabled(&existing_hooks);
+        let hooks_content = if keep_safety_enabled {
+            templates::set_safety_guard_enabled(&hooks_raw, true)
+        } else {
+            hooks_raw
+        };
         let merged_hooks =
             templates::merge_managed_hooks(Some(&existing_hooks), &hooks_content, false);
         writer.write_rendered_force(&hooks_path, &merged_hooks, FileMode::Regular)?;
     } else {
+        let hooks_content = if args.safety_hooks {
+            templates::set_safety_guard_enabled(&hooks_raw, true)
+        } else {
+            hooks_raw
+        };
         writer.write_rendered(&hooks_path, &hooks_content, FileMode::Regular)?;
     }
 
@@ -466,4 +479,78 @@ fn compute_skill_plan(
     reused_global_skills.sort();
     reused_global_skills.dedup();
     (skill_commands, reused_global_skills)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn scaffold_preserves_enabled_safety_guard_and_loom_hooks() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+        let mold_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+
+        fs::create_dir_all(root.join(".agents")).expect("mkdir .agents");
+        fs::write(
+            root.join(".agents/hooks.json"),
+            r#"{
+  "pre-tool-safety-guard": {
+    "enabled": true,
+    "PreToolUse": []
+  },
+  "loom-git-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [{ "type": "command", "command": "python3 git_guard.py" }]
+      }
+    ]
+  }
+}
+"#,
+        )
+        .expect("write hooks.json");
+
+        let args = ScaffoldArgs {
+            target: root.to_path_buf(),
+            name: Some("demo".to_owned()),
+            topology: Topology::Single,
+            stacks: vec![Stack::Rust],
+            nuqs: false,
+            drizzle: false,
+            auth: false,
+            query: false,
+            rust_db: false,
+            rust_cache: false,
+            contracts: false,
+            compose: false,
+            redis: false,
+            terraform: false,
+            safety_hooks: false,
+            no_ui_starters: false,
+            force: false,
+            install: false,
+            skills: false,
+        };
+        scaffold_project(&mold_root, &args).expect("scaffold_project");
+
+        let merged_raw = fs::read_to_string(root.join(".agents/hooks.json")).expect("read hooks");
+        let merged: serde_json::Value = serde_json::from_str(&merged_raw).expect("parse hooks");
+        assert!(
+            merged.get("loom-git-guard").is_some(),
+            "loom-git-guard must be preserved on scaffold"
+        );
+        assert_eq!(
+            merged["pre-tool-safety-guard"]["enabled"],
+            serde_json::Value::Bool(true),
+            "already-enabled pre-tool-safety-guard must stay enabled when --safety-hooks is omitted"
+        );
+        assert!(
+            merged.get("post-edit-mark-dirty").is_some()
+                && merged.get("stop-verify-fast").is_some(),
+            "managed Mold hooks must still be installed"
+        );
+    }
 }

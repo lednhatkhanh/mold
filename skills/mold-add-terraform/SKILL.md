@@ -5,7 +5,7 @@ description: >-
   IAM, conditional Secret Manager & optional Cloud SQL Postgres) with deterministic
   setup and two-phase teardown scripts plus offline mock-provider .tftest.hcl unit
   tests. Works with standalone Next.js, standalone Rust, or Moon monorepos without
-  duplicating global Terraform or gcloud skills. Use when deploying a Mold project to GCP.
+  duplicating global Terraform or gcloud skills. Use when adding GCP Cloud Run / Cloud SQL Terraform infrastructure to a Next.js, Rust, or Moon project (even if Mold is not mentioned).
 ---
 
 # mold-add-terraform
