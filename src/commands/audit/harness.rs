@@ -75,7 +75,7 @@ pub(super) fn audit_harness(
                 severity: AuditSeverity::Hygiene,
                 category: "harness".to_owned(),
                 message: format!(
-                    "Non-Antigravity agent artifact `{stray}` detected. Mold v2.3 is Antigravity-only; remove unless intentionally needed."
+                    "Non-Antigravity agent artifact `{stray}` detected. Mold v3.0 is Antigravity-only; remove unless intentionally needed."
                 ),
                 file: Some((*stray).to_owned()),
             });

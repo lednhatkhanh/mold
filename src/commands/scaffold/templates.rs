@@ -290,6 +290,68 @@ pub fn set_safety_guard_enabled(raw: &str, enabled: bool) -> String {
         .unwrap_or_else(|_| raw.to_owned())
 }
 
+/// Merges Mold's managed hook blocks into an existing `.agents/hooks.json` string while preserving
+/// third-party/custom hook entries (such as Loom's `"loom-git-guard"`).
+#[must_use]
+pub fn merge_managed_hooks(
+    existing_raw: Option<&str>,
+    desired_managed_raw: &str,
+    cleanup_legacy: bool,
+) -> String {
+    let Some(existing_str) = existing_raw else {
+        return desired_managed_raw.to_owned();
+    };
+    let (Ok(mut existing_val), Ok(managed_val)) = (
+        serde_json::from_str::<serde_json::Value>(existing_str),
+        serde_json::from_str::<serde_json::Value>(desired_managed_raw),
+    ) else {
+        return desired_managed_raw.to_owned();
+    };
+    let (Some(existing_obj), Some(managed_obj)) =
+        (existing_val.as_object_mut(), managed_val.as_object())
+    else {
+        return desired_managed_raw.to_owned();
+    };
+
+    // Preserve user-defined top-level hook blocks while pruning legacy Mold v1.x Node hook entries.
+    let mut has_custom = false;
+    let legacy_keys: Vec<String> = existing_obj
+        .iter()
+        .filter_map(|(k, v)| {
+            if managed_obj.contains_key(k) {
+                return None;
+            }
+            let rendered = v.to_string();
+            let is_legacy_mold = k == "legacy"
+                || rendered.contains("hooks/post-edit")
+                || rendered.contains("hooks/on-stop")
+                || rendered.contains("node ./hooks/");
+            if is_legacy_mold {
+                Some(k.clone())
+            } else {
+                has_custom = true;
+                None
+            }
+        })
+        .collect();
+
+    if !has_custom && (cleanup_legacy || legacy_keys.is_empty()) {
+        return desired_managed_raw.to_owned();
+    }
+
+    if cleanup_legacy {
+        for k in legacy_keys {
+            existing_obj.remove(&k);
+        }
+    }
+    for (k, v) in managed_obj {
+        existing_obj.insert(k.clone(), v.clone());
+    }
+    serde_json::to_string_pretty(&existing_val)
+        .map(|s| format!("{s}\n"))
+        .unwrap_or_else(|_| desired_managed_raw.to_owned())
+}
+
 pub(super) fn compose_agents_md(
     args: &ScaffoldArgs,
     stacks: &[Stack],
@@ -317,10 +379,10 @@ pub(super) fn compose_agents_md(
     }
 
     let mut sections = vec![
-        "# Project Guidelines (Mold v2.3)".to_owned(),
+        "# Project Guidelines (Mold v3.0)".to_owned(),
         String::new(),
         format!(
-            "This project follows **Mold v2.3** standards ({}).",
+            "This project follows **Mold v3.0** standards ({}).",
             stack_labels.join(" · ")
         ),
     ];

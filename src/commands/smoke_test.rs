@@ -487,7 +487,7 @@ pub fn run(mold_root: &Path, args: &SmokeTestArgs) -> Result<()> {
         }
     }
 
-    println!("\nMold v2.3 smoke test PASSED end-to-end across all 4 matrices!");
+    println!("\nMold v3.0 smoke test PASSED end-to-end across all 4 matrices!");
     Ok(())
 }
 

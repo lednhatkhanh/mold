@@ -16,9 +16,9 @@ use crate::commands::check_skills::scan_skills;
 use crate::commands::check_upstream::PortableBaseline;
 use crate::commands::scaffold::{
     FileMode, RustScaffoldSpec, TemplateWriter, WriteMode, build_app_layout_tsx,
-    build_rust_crate_cargo_toml, pkg_version_spec, resolve_project_name, resolve_rust_api_target,
-    scaffold_compose, scaffold_contracts, scaffold_terraform, set_safety_guard_enabled,
-    write_rust_sources,
+    build_rust_crate_cargo_toml, merge_managed_hooks, pkg_version_spec, resolve_project_name,
+    resolve_rust_api_target, scaffold_compose, scaffold_contracts, scaffold_terraform,
+    set_safety_guard_enabled, write_rust_sources,
 };
 
 /// Runs `mold add <capabilities...>`.
@@ -232,17 +232,30 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
             Capability::SafetyHooks => {
                 let init_templates = mold_root.join("skills/mold-init/resources/templates");
                 let hooks_path = root.join(".agents/hooks.json");
-                let base_hooks = if hooks_path.is_file() {
+                let template_enabled = set_safety_guard_enabled(
+                    &fs::read_to_string(init_templates.join("hooks.json.tmpl"))?,
+                    true,
+                );
+                let updated = if hooks_path.is_file() {
                     let existing = fs::read_to_string(&hooks_path)?;
-                    if existing.contains("pre-tool-safety-guard") {
-                        existing
+                    let parsed: Value = serde_json::from_str(&existing).with_context(|| {
+                        format!(
+                            "malformed {} (refusing to overwrite custom hooks)",
+                            hooks_path.display()
+                        )
+                    })?;
+                    let has_guard_key = parsed
+                        .get("pre-tool-safety-guard")
+                        .and_then(Value::as_object)
+                        .is_some();
+                    if has_guard_key {
+                        set_safety_guard_enabled(&existing, true)
                     } else {
-                        fs::read_to_string(init_templates.join("hooks.json.tmpl"))?
+                        merge_managed_hooks(Some(&existing), &template_enabled, false)
                     }
                 } else {
-                    fs::read_to_string(init_templates.join("hooks.json.tmpl"))?
+                    template_enabled
                 };
-                let updated = set_safety_guard_enabled(&base_hooks, true);
                 writer.write_rendered_force(&hooks_path, &updated, FileMode::Regular)?;
             }
         }
@@ -1055,5 +1068,89 @@ mod tests {
             fs::read_to_string(root.join("packages/contracts/moon.yml")).expect("contracts moon");
         assert!(contracts_moon.contains("- \"pub-api:export-openapi\""));
         assert!(contracts_moon.contains("- \"/crates/public-api/openapi.json\""));
+    }
+
+    #[test]
+    fn add_safety_hooks_preserves_loom_git_guard_and_custom_hooks() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+
+        fs::create_dir_all(root.join(".agents")).expect(".agents dir");
+        fs::write(
+            root.join(".agents/hooks.json"),
+            r#"{
+  "loom-git-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [{ "type": "command", "command": "python3 loom", "timeout": 5 }]
+      }
+    ]
+  }
+}
+"#,
+        )
+        .expect("write hooks.json");
+
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::SafetyHooks],
+                redis: false,
+                api_path: None,
+                force: false,
+                install: false,
+            },
+        )
+        .expect("add safety-hooks");
+
+        let merged: Value = serde_json::from_str(
+            &fs::read_to_string(root.join(".agents/hooks.json")).expect("read merged hooks.json"),
+        )
+        .expect("parse merged hooks.json");
+        assert!(
+            merged.get("loom-git-guard").is_some(),
+            "loom-git-guard must be preserved when adding safety-hooks"
+        );
+        assert_eq!(
+            merged
+                .get("pre-tool-safety-guard")
+                .and_then(|v| v.get("enabled"))
+                .and_then(Value::as_bool),
+            Some(true),
+            "pre-tool-safety-guard must be enabled"
+        );
+
+        // Also test when pre-tool-safety-guard already exists disabled alongside loom-git-guard
+        let disabled = set_safety_guard_enabled(
+            &fs::read_to_string(root.join(".agents/hooks.json")).expect("read hooks"),
+            false,
+        );
+        fs::write(root.join(".agents/hooks.json"), disabled).expect("write disabled hooks");
+        run(
+            &mold_root(),
+            &AddArgs {
+                target: root.to_path_buf(),
+                capabilities: vec![Capability::SafetyHooks],
+                redis: false,
+                api_path: None,
+                force: false,
+                install: false,
+            },
+        )
+        .expect("re-enable safety-hooks");
+        let re_enabled: Value = serde_json::from_str(
+            &fs::read_to_string(root.join(".agents/hooks.json")).expect("read re-enabled"),
+        )
+        .expect("parse re-enabled");
+        assert!(re_enabled.get("loom-git-guard").is_some());
+        assert_eq!(
+            re_enabled
+                .get("pre-tool-safety-guard")
+                .and_then(|v| v.get("enabled"))
+                .and_then(Value::as_bool),
+            Some(true),
+        );
     }
 }

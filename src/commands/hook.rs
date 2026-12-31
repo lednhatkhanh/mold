@@ -40,11 +40,14 @@ struct ToolCallArgs {
     path: Option<String>,
     #[serde(rename = "CommandLine")]
     command_line: Option<String>,
+    #[serde(rename = "Cwd", alias = "cwd")]
+    cwd: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PreToolUsePayload {
+    cwd: Option<String>,
     tool_call: Option<ToolCallPayload>,
 }
 
@@ -159,30 +162,159 @@ fn handle_pre_tool(raw: &str) -> Result<Option<String>> {
     if tool_call.name.as_deref() != Some("run_command") {
         return Ok(None);
     }
-    let Some(cmd) = tool_call.args.and_then(|a| a.command_line) else {
+    let Some(args) = tool_call.args else {
         return Ok(None);
     };
-    Ok(match_destructive_command(&cmd).map(str::to_owned))
+    let Some(cmd) = args.command_line else {
+        return Ok(None);
+    };
+    let effective_cwd = resolve_pre_tool_cwd(args.cwd.as_deref(), payload.cwd.as_deref());
+    Ok(match_destructive_command(&cmd, effective_cwd.as_deref()).map(str::to_owned))
 }
 
-fn match_destructive_command(cmd: &str) -> Option<&'static str> {
-    match_destructive_command_depth(cmd, 0)
+fn non_empty_trimmed(raw: Option<&str>) -> Option<&str> {
+    raw.map(str::trim).filter(|s| !s.is_empty())
 }
 
-fn match_destructive_command_depth(cmd: &str, depth: usize) -> Option<&'static str> {
+fn resolve_pre_tool_cwd(args_cwd: Option<&str>, payload_cwd: Option<&str>) -> Option<PathBuf> {
+    let p_cwd = non_empty_trimmed(payload_cwd).map(PathBuf::from);
+    let a_cwd = non_empty_trimmed(args_cwd).map(PathBuf::from);
+    let raw = match (a_cwd, p_cwd) {
+        (Some(a), Some(p)) if a.is_relative() => p.join(a),
+        (Some(a), _) => a,
+        (None, Some(p)) => p,
+        (None, None) => return None,
+    };
+    let abs = if raw.is_absolute() {
+        raw
+    } else if let Ok(cur) = env::current_dir() {
+        cur.join(raw)
+    } else {
+        raw
+    };
+    Some(canonicalize_best_effort(&abs))
+}
+
+fn has_loom_workflow_config(cwd: Option<&Path>) -> bool {
+    let Some(start) = cwd else {
+        return false;
+    };
+    let normalized = canonicalize_best_effort(start);
+    let mut cur = normalized.as_path();
+    loop {
+        if cur.join(".agents/workflow.json").is_file() {
+            return true;
+        }
+        if cur.join(".git").exists() {
+            return false;
+        }
+        let Some(parent) = cur.parent() else {
+            return false;
+        };
+        cur = parent;
+    }
+}
+
+fn extract_cd_target(cmd_tokens: &[String]) -> Option<&str> {
+    let mut idx = 1usize;
+    while idx < cmd_tokens.len() {
+        let tok = unquote(&cmd_tokens[idx]);
+        if tok == "--" {
+            return cmd_tokens.get(idx + 1).map(|s| unquote(s));
+        }
+        if matches!(tok, "-L" | "-P" | "-e" | "-@") {
+            idx += 1;
+            continue;
+        }
+        if tok == "-" || tok.starts_with('$') {
+            return None;
+        }
+        return Some(tok);
+    }
+    None
+}
+
+fn extract_git_c_override(cmd_tokens: &[String]) -> Option<PathBuf> {
+    let mut override_dir: Option<PathBuf> = None;
+    let mut idx = 1usize;
+    while idx < cmd_tokens.len() {
+        let tok = unquote(&cmd_tokens[idx]);
+        if tok == "--" {
+            break;
+        }
+        if tok == "-C" {
+            if let Some(val) = cmd_tokens.get(idx + 1).map(|s| unquote(s))
+                && !val.is_empty()
+            {
+                override_dir = Some(match override_dir {
+                    Some(prev) => prev.join(val),
+                    None => PathBuf::from(val),
+                });
+            }
+            idx += 2;
+            continue;
+        }
+        if let Some(rest) = tok.strip_prefix("-C")
+            && !rest.is_empty()
+        {
+            override_dir = Some(match override_dir {
+                Some(prev) => prev.join(rest),
+                None => PathBuf::from(rest),
+            });
+            idx += 1;
+            continue;
+        }
+        if !tok.starts_with('-') {
+            break;
+        }
+        if matches!(
+            tok,
+            "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--config-env" | "--super-prefix"
+        ) {
+            idx += 2;
+            continue;
+        }
+        idx += 1;
+    }
+    override_dir
+}
+
+fn resolve_segment_dir(base_cwd: Option<&Path>, rel_or_abs: &Path) -> PathBuf {
+    let joined = if rel_or_abs.is_absolute() {
+        rel_or_abs.to_path_buf()
+    } else if let Some(base) = base_cwd {
+        base.join(rel_or_abs)
+    } else if let Ok(cur) = env::current_dir() {
+        cur.join(rel_or_abs)
+    } else {
+        rel_or_abs.to_path_buf()
+    };
+    canonicalize_best_effort(&joined)
+}
+
+fn match_destructive_command(cmd: &str, initial_cwd: Option<&Path>) -> Option<&'static str> {
+    match_destructive_command_depth(cmd, 0, initial_cwd)
+}
+
+fn match_destructive_command_depth(
+    cmd: &str,
+    depth: usize,
+    initial_cwd: Option<&Path>,
+) -> Option<&'static str> {
     if depth > 3 {
         return None;
     }
 
     // 1. Recursively inspect inner scripts passed to `sh -c "..."`, `bash -c '...'`, `zsh -c "..."`.
     for inner in extract_shell_c_scripts(cmd) {
-        if let Some(reason) = match_destructive_command_depth(&inner, depth + 1) {
+        if let Some(reason) = match_destructive_command_depth(&inner, depth + 1, initial_cwd) {
             return Some(reason);
         }
     }
 
     // 2. Split segments cleanly while respecting single/double quotes so `git commit -m "a && terraform destroy"`
     //    stays one segment instead of splitting inside the commit message.
+    let mut current_cwd = initial_cwd.map(Path::to_path_buf);
     for segment in split_shell_segments_quote_aware(cmd) {
         let trimmed = segment.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -193,6 +325,16 @@ fn match_destructive_command_depth(cmd: &str, depth: usize) -> Option<&'static s
         let Some(first) = cmd_tokens.first().map(String::as_str) else {
             continue;
         };
+
+        if first == "cd" {
+            if let Some(target) = extract_cd_target(cmd_tokens) {
+                current_cwd = Some(resolve_segment_dir(
+                    current_cwd.as_deref(),
+                    Path::new(target),
+                ));
+            }
+            continue;
+        }
 
         if matches!(first, "echo" | "printf") {
             continue;
@@ -231,20 +373,28 @@ fn match_destructive_command_depth(cmd: &str, depth: usize) -> Option<&'static s
             return Some("Destructive SQLx database/migration operation requires confirmation.");
         }
 
-        // Git history/remote destruction
+        // Git history/remote destruction (deferred to Loom when target repo has `.agents/workflow.json`)
         if first == "git" {
-            if has_token(cmd_tokens, "push")
-                && (has_token(cmd_tokens, "--force")
-                    || has_token(cmd_tokens, "--force-with-lease")
-                    || has_token(cmd_tokens, "--force-if-includes")
-                    || has_short_flag(cmd_tokens, 'f'))
-            {
-                return Some("Force-pushing git history requires confirmation.");
-            }
-            if has_token(cmd_tokens, "reset") && has_token(cmd_tokens, "--hard") {
-                return Some(
-                    "`git reset --hard` discards uncommitted work and requires confirmation.",
-                );
+            let git_target_cwd = match extract_git_c_override(cmd_tokens) {
+                Some(override_dir) => {
+                    Some(resolve_segment_dir(current_cwd.as_deref(), &override_dir))
+                }
+                None => current_cwd.clone(),
+            };
+            if !has_loom_workflow_config(git_target_cwd.as_deref()) {
+                if has_token(cmd_tokens, "push")
+                    && (has_token(cmd_tokens, "--force")
+                        || has_token(cmd_tokens, "--force-with-lease")
+                        || has_token(cmd_tokens, "--force-if-includes")
+                        || has_short_flag(cmd_tokens, 'f'))
+                {
+                    return Some("Force-pushing git history requires confirmation.");
+                }
+                if has_token(cmd_tokens, "reset") && has_token(cmd_tokens, "--hard") {
+                    return Some(
+                        "`git reset --hard` discards uncommitted work and requires confirmation.",
+                    );
+                }
             }
         }
 
@@ -1290,5 +1440,162 @@ mod tests {
                 "expected safe command to pass silently: {safe}, got {reason:?}"
             );
         }
+    }
+
+    #[test]
+    fn pre_tool_defers_git_to_loom_when_workflow_json_exists_but_keeps_infra_db_docker_guards() {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+        fs::create_dir_all(root.join(".git")).expect(".git");
+        fs::create_dir_all(root.join(".agents")).expect(".agents");
+        fs::create_dir_all(root.join("apps/web")).expect("subdir");
+        fs::write(
+            root.join(".agents/workflow.json"),
+            r#"{"schema_version":1,"branch_policy":"pr-only"}"#,
+        )
+        .expect("workflow.json");
+
+        // Git commands defer cleanly to Loom from repo root or nested subdirs
+        for git_cmd in ["git push --force origin main", "git reset --hard HEAD~1"] {
+            let reason = handle_pre_tool(
+                &serde_json::json!({
+                    "cwd": root.join("apps/web"),
+                    "toolCall": {
+                        "name": "run_command",
+                        "args": { "CommandLine": git_cmd }
+                    }
+                })
+                .to_string(),
+            )
+            .expect("pre_tool parse");
+            assert!(
+                reason.is_none(),
+                "expected git command to defer to Loom when .agents/workflow.json exists: {git_cmd}"
+            );
+        }
+
+        // Infra, DB, and Docker destruction checks remain active under Mold
+        for mold_cmd in [
+            "terraform destroy",
+            "pnpm exec drizzle-kit drop",
+            "sqlx database drop -y",
+            "docker compose down -v",
+        ] {
+            let reason = handle_pre_tool(
+                &serde_json::json!({
+                    "cwd": root,
+                    "toolCall": {
+                        "name": "run_command",
+                        "args": { "CommandLine": mold_cmd }
+                    }
+                })
+                .to_string(),
+            )
+            .expect("pre_tool parse");
+            assert!(
+                reason.is_some(),
+                "expected Mold infra/DB/Docker guard to stay active alongside Loom: {mold_cmd}"
+            );
+        }
+
+        // Empty args.Cwd must NOT shadow valid payload.cwd
+        let empty_args_cwd = handle_pre_tool(
+            &serde_json::json!({
+                "cwd": root,
+                "toolCall": {
+                    "name": "run_command",
+                    "args": { "CommandLine": "git push --force origin main", "Cwd": "   " }
+                }
+            })
+            .to_string(),
+        )
+        .expect("pre_tool parse");
+        assert!(
+            empty_args_cwd.is_none(),
+            "blank args.Cwd should fall back to payload.cwd"
+        );
+
+        // Relative args.Cwd resolves against payload.cwd
+        let rel_args_cwd = handle_pre_tool(
+            &serde_json::json!({
+                "cwd": root,
+                "toolCall": {
+                    "name": "run_command",
+                    "args": { "CommandLine": "git reset --hard HEAD~1", "Cwd": "apps/web" }
+                }
+            })
+            .to_string(),
+        )
+        .expect("pre_tool parse");
+        assert!(
+            rel_args_cwd.is_none(),
+            "relative args.Cwd inside Loom repo should defer git to Loom"
+        );
+
+        // Nested child .git repo without .agents/workflow.json must NOT defer to parent's workflow.json
+        let nested_plain = root.join("nested-plain");
+        fs::create_dir_all(nested_plain.join(".git")).expect("nested .git");
+        let nested_res = handle_pre_tool(
+            &serde_json::json!({
+                "cwd": root,
+                "toolCall": {
+                    "name": "run_command",
+                    "args": { "CommandLine": "git push --force origin main", "cwd": nested_plain }
+                }
+            })
+            .to_string(),
+        )
+        .expect("pre_tool parse");
+        assert!(
+            nested_res.is_some(),
+            "nested .git repo without workflow.json must NOT defer git guards to parent"
+        );
+
+        // Cross-repo `cd` and `git -C` targeting a non-Loom repo from a Loom repo must stay guarded
+        let sibling_plain = tmp.path().join("sibling-mold");
+        fs::create_dir_all(sibling_plain.join(".git")).expect("sibling .git");
+        for cross_cmd in [
+            format!(
+                "cd {} && git push --force origin main",
+                sibling_plain.display()
+            ),
+            format!(
+                "git -C {} push --force origin main",
+                sibling_plain.display()
+            ),
+        ] {
+            let res = handle_pre_tool(
+                &serde_json::json!({
+                    "cwd": root,
+                    "toolCall": {
+                        "name": "run_command",
+                        "args": { "CommandLine": cross_cmd }
+                    }
+                })
+                .to_string(),
+            )
+            .expect("pre_tool parse");
+            assert!(
+                res.is_some(),
+                "cross-repo command into non-Loom repo must stay guarded by Mold: {cross_cmd}"
+            );
+        }
+
+        // Cross-repo `cd` into a Loom repo from a non-Loom repo defers to Loom (no duplicate ask)
+        let res_into_loom = handle_pre_tool(
+            &serde_json::json!({
+                "cwd": sibling_plain,
+                "toolCall": {
+                    "name": "run_command",
+                    "args": { "CommandLine": format!("cd {} && git push --force origin main", root.display()) }
+                }
+            })
+            .to_string(),
+        )
+        .expect("pre_tool parse");
+        assert!(
+            res_into_loom.is_none(),
+            "cross-repo cd into Loom repo should defer git to Loom"
+        );
     }
 }

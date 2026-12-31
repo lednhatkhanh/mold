@@ -1,7 +1,7 @@
 ---
 name: mold-init
 description: >-
-  Scaffolds and configures a new Mold v2.3 project — standalone Next.js (TypeScript),
+  Scaffolds and configures a new Mold v3.0 project — standalone Next.js (TypeScript),
   standalone Rust (Axum/Tokio/Utoipa/Jiff/Bon, with opt-in Postgres & Moka), or a
   Moon polyglot monorepo combining Next.js, Rust, OpenAPI->TS contracts, local Compose,
   and optional GCP Terraform — with Antigravity-only skill deduplication, native Rust
@@ -11,7 +11,7 @@ description: >-
 
 # mold-init
 
-Initialize a new project following **Mold v2.3** standards (100% **Antigravity-only**, zero manual CLI commands required from the user). Every stack is modular — never scaffold Next.js, Moon, Rust, Postgres, Moka, Compose, Contracts, or Terraform unless selected or inferred.
+Initialize a new project following **Mold v3.0** standards (100% **Antigravity-only**, zero manual CLI commands required from the user). Every stack is modular — never scaffold Next.js, Moon, Rust, Postgres, Moka, Compose, Contracts, or Terraform unless selected or inferred.
 
 ## Steps
 
@@ -30,7 +30,7 @@ Read the user's prompt (and any existing README / PRD / spec in the workspace) a
 | **GCP Terraform** (`--terraform`) | Enable when deploying to GCP / Cloud Run / Cloud SQL. Automatically gates Secret Manager `database_url` on whether a DB is active. |
 | **Contracts** (`--contracts`) | **Recommended — Opt-in:** Enable automatically in Moon `nextjs,rust` monorepos so `services/api` exports OpenAPI JSON at build time (zero DB) and `packages/contracts/` generates a zero-runtime-dep native `fetch` TypeScript client via Orval (100% TypeScript 7 Go native) for `apps/web`. |
 | **Local Compose** (`--compose`, `--redis`) | Enable when `--rust-db`, `--drizzle`, or Redis/Valkey local development is needed. Emits canonical `compose.yaml` (pinned tags + healthchecks) and `.env.example`. |
-| **Safety Hooks** (`--safety-hooks`) | Opt-in `PreToolUse` hook (`pre-tool-safety-guard`) in `.agents/hooks.json` asking for confirmation before destructive `terraform destroy`, `drizzle-kit drop`, `sqlx migrate revert`, `git push --force`, or `docker compose down -v`. Ships disabled by default. |
+| **Safety Hooks** (`--safety-hooks`) | Opt-in `PreToolUse` hook (`pre-tool-safety-guard`) in `.agents/hooks.json` asking for confirmation before destructive `terraform destroy`, `drizzle-kit drop`, `sqlx migrate revert`, `docker compose down -v`, or (when Loom's `.agents/workflow.json` is absent) `git push --force` / `git reset --hard`. `mold add safety-hooks` merges non-destructively with custom hooks like Loom's `loom-git-guard`. Ships disabled by default. |
 
 - **If the user already described what they are building** (e.g., *"Create a stateless Rust webhook proxy on Cloud Run"* or *"Build a Next.js SaaS task tracker with login and Postgres"*): state the inferred blueprint in 2–3 concise lines and proceed directly to Step 2.
 - **If the prompt is vague** (e.g., *"Initialize this project with mold"* with no app description): use Antigravity's native **`ask_question`** tool with at most 2 compact multiple-choice questions (putting `(Recommended)` first) so the user can confirm in 1 click without typing flags.

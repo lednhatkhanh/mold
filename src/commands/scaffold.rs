@@ -28,7 +28,8 @@ pub use nextjs::build_app_layout_tsx;
 pub use rust::{RustScaffoldSpec, build_rust_crate_cargo_toml, write_rust_sources};
 pub use templates::{
     FileMode, TemplateWriter, WriteMode, copy_template, crate_major_minor, is_safety_guard_enabled,
-    pkg_version_spec, resolve_project_name, set_safety_guard_enabled, write_rendered,
+    merge_managed_hooks, pkg_version_spec, resolve_project_name, set_safety_guard_enabled,
+    write_rendered,
 };
 pub use terraform::scaffold_terraform;
 
@@ -69,7 +70,7 @@ pub fn run(mold_root: &Path, args: &ScaffoldArgs) -> Result<()> {
     };
 
     println!(
-        "Scaffolded Mold v2.3 project \"{project_name}\" ({topology_label} | stacks: {}{}) into {}",
+        "Scaffolded Mold v3.0 project \"{project_name}\" ({topology_label} | stacks: {}{}) into {}",
         stacks_label.join(","),
         if args.terraform { " + terraform" } else { "" },
         args.target.display()
@@ -96,7 +97,7 @@ pub fn run(mold_root: &Path, args: &ScaffoldArgs) -> Result<()> {
     Ok(())
 }
 
-/// Scaffolds a Mold v2.3 project deterministically.
+/// Scaffolds a Mold v3.0 project deterministically.
 ///
 /// # Errors
 ///
@@ -246,11 +247,15 @@ pub fn scaffold_project(mold_root: &Path, args: &ScaffoldArgs) -> Result<Scaffol
     } else {
         hooks_raw
     };
-    writer.write_rendered(
-        &root.join(".agents/hooks.json"),
-        &hooks_content,
-        FileMode::Regular,
-    )?;
+    let hooks_path = root.join(".agents/hooks.json");
+    if hooks_path.is_file() {
+        let existing_hooks = fs::read_to_string(&hooks_path)?;
+        let merged_hooks =
+            templates::merge_managed_hooks(Some(&existing_hooks), &hooks_content, false);
+        writer.write_rendered_force(&hooks_path, &merged_hooks, FileMode::Regular)?;
+    } else {
+        writer.write_rendered(&hooks_path, &hooks_content, FileMode::Regular)?;
+    }
 
     // 2. Moon monorepo configuration
     if is_monorepo {
