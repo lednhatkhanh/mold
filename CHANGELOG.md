@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [3.0.0] — 2026-12-31
+
+### Added
+- **First-class Loom coexistence in `mold hook pre-tool` & `mold add safety-hooks`:**
+  - `mold hook pre-tool` now resolves `toolCall.args.Cwd` / `payload["cwd"]` (and tracks `cd` / `git -C` across chained segments), walking ancestors up to `.git` to detect `.agents/workflow.json`. When Loom is opted in, Mold automatically defers `git push --force` and `git reset --hard` checks to Loom's `loom-git-guard` while keeping Terraform, Drizzle, SQLx, and Docker volume destruction guards active (standalone Mold repos without Loom retain full git protection).
+  - Extracted shared `merge_managed_hooks` into `src/commands/scaffold/templates.rs` and reused it across `mold init`, `mold upgrade`, and `mold add safety-hooks` so adding or upgrading safety hooks non-destructively preserves `"loom-git-guard"` and all custom hook entries (refusing to overwrite malformed `.agents/hooks.json`).
+  - Documented Loom hook coexistence and deferral behavior in `skills/mold-init/SKILL.md`.
+  - Added unit tests covering non-destructive Loom hook preservation (`add_safety_hooks_preserves_loom_git_guard_and_custom_hooks`) and Loom git deferral (`pre_tool_defers_git_to_loom_when_workflow_json_exists_but_keeps_infra_db_docker_guards`).
+
+### Changed
+- **Mold v3.0 release baseline:** Advanced plugin, CLI, templates, skills, auditor, and `mold-upstream-checker/3.0` user agent from `2.3.3` (`v2.3`) to **`3.0.0`** (`v3.0`).
+
+---
+
 ## [2.3.3] — 2026-12-25
 
 ### Changed

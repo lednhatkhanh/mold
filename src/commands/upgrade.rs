@@ -21,7 +21,8 @@ use crate::commands::check_skills::{
 use crate::commands::check_upstream::PortableBaseline;
 use crate::commands::scaffold::{
     build_moon_toolchains_yml, build_prototools, detect_node_major, detect_pnpm_version,
-    detect_rust_version, is_safety_guard_enabled, pkg_version_spec, set_safety_guard_enabled,
+    detect_rust_version, is_safety_guard_enabled, merge_managed_hooks, pkg_version_spec,
+    set_safety_guard_enabled,
 };
 
 /// Classification of a single file operation planned or performed by `mold upgrade`.
@@ -283,65 +284,6 @@ pub fn upgrade_project(mold_root: &Path, args: &UpgradeArgs) -> Result<UpgradeRe
         dry_run: args.dry_run,
         entries,
     })
-}
-
-fn merge_managed_hooks(
-    existing_raw: Option<&str>,
-    desired_managed_raw: &str,
-    cleanup_legacy: bool,
-) -> String {
-    let Some(existing_str) = existing_raw else {
-        return desired_managed_raw.to_owned();
-    };
-    let (Ok(mut existing_val), Ok(managed_val)) = (
-        serde_json::from_str::<serde_json::Value>(existing_str),
-        serde_json::from_str::<serde_json::Value>(desired_managed_raw),
-    ) else {
-        return desired_managed_raw.to_owned();
-    };
-    let (Some(existing_obj), Some(managed_obj)) =
-        (existing_val.as_object_mut(), managed_val.as_object())
-    else {
-        return desired_managed_raw.to_owned();
-    };
-
-    // Preserve user-defined top-level hook blocks while pruning legacy Mold v1.x Node hook entries.
-    let mut has_custom = false;
-    let legacy_keys: Vec<String> = existing_obj
-        .iter()
-        .filter_map(|(k, v)| {
-            if managed_obj.contains_key(k) {
-                return None;
-            }
-            let rendered = v.to_string();
-            let is_legacy_mold = k == "legacy"
-                || rendered.contains("hooks/post-edit")
-                || rendered.contains("hooks/on-stop")
-                || rendered.contains("node ./hooks/");
-            if is_legacy_mold {
-                Some(k.clone())
-            } else {
-                has_custom = true;
-                None
-            }
-        })
-        .collect();
-
-    if !has_custom {
-        return desired_managed_raw.to_owned();
-    }
-
-    if cleanup_legacy {
-        for k in legacy_keys {
-            existing_obj.remove(&k);
-        }
-    }
-    for (k, v) in managed_obj {
-        existing_obj.insert(k.clone(), v.clone());
-    }
-    serde_json::to_string_pretty(&existing_val)
-        .map(|s| format!("{s}\n"))
-        .unwrap_or_else(|_| desired_managed_raw.to_owned())
 }
 
 fn sync_file(

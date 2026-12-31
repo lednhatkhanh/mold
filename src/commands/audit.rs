@@ -36,7 +36,7 @@ const IGNORE_DIRS: &[&str] = &[
 pub enum AuditSeverity {
     /// Must be fixed (security, boundary, or compatibility bug).
     Critical,
-    /// Strongly recommended Mold v2.3 standard.
+    /// Strongly recommended Mold v3.0 standard.
     Recommended,
     /// Cleanliness / hygiene improvement.
     Hygiene,
@@ -290,7 +290,7 @@ pub(super) fn rel_str(base: &Path, path: &Path) -> String {
 
 fn format_markdown(report: &AuditReport) -> String {
     let mut lines = vec![
-        "# Mold v2.3 Automated Audit Report".to_owned(),
+        "# Mold v3.0 Automated Audit Report".to_owned(),
         String::new(),
         format!("- **Project:** `{}`", report.project_root),
         format!(
@@ -326,7 +326,7 @@ fn format_markdown(report: &AuditReport) -> String {
     }
 
     if report.findings.is_empty() {
-        lines.push("All automated Mold v2.3 checks passed with zero findings.".to_owned());
+        lines.push("All automated Mold v3.0 checks passed with zero findings.".to_owned());
     }
 
     lines.join("\n")
