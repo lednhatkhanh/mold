@@ -4,7 +4,7 @@ description: >-
   Adds Better Auth to a Mold Next.js/TypeScript project with exact-pinned versioning,
   Antigravity-only better-auth/skills, optional safe-action-better-auth skill,
   Zod-direct server env validation, and authedAction middleware integration (no
-  Better Auth MCP by default). Use when adding authentication to a Mold project.
+  Better Auth MCP by default). Use when adding Better Auth or user authentication to a Next.js/TypeScript project (even if Mold is not mentioned).
 ---
 
 # mold-add-auth

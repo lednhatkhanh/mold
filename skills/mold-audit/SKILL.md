@@ -5,7 +5,7 @@ description: >-
   against Mold v3.1 standards, flags legacy Turborepo repos for Moon migration,
   checks Antigravity-only harness hygiene (24,000-byte AGENTS.md cap, stray agent
   files), and checks global-vs-project skill hygiene without silently modifying
-  files. Use when reviewing, checking, or bringing an existing repo up to Mold standards.
+  files. Use when auditing, reviewing, upgrading, or checking an existing repository's stack, hooks, skills, or Antigravity harness (even if Mold is not mentioned).
 ---
 
 # mold-audit

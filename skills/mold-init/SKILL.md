@@ -6,7 +6,7 @@ description: >-
   Moon polyglot monorepo combining Next.js, Rust, OpenAPI->TS contracts, local Compose,
   and optional GCP Terraform — with Antigravity-only skill deduplication, native Rust
   hooks (plus opt-in PreToolUse safety guards), and agent-decided opt-ins.
-  Use when initializing, bootstrapping, or setting up a new project with Mold.
+  Use when initializing, bootstrapping, or setting up a new Next.js, Rust, or Moon monorepo project (even if Mold is not mentioned).
 ---
 
 # mold-init

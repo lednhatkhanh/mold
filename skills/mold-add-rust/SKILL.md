@@ -5,7 +5,7 @@ description: >-
   Jiff, Bon, Edition 2024, named module layout via clippy::mod_module_files; agent-decided opt-in
   SQLx Postgres + jiff-sqlx + Testcontainers and Moka cache) as either a 100%
   Node-free standalone Rust repo or a service inside a Moon monorepo. Use when
-  creating a Rust backend or promoting Rust DB/cache capabilities in a Mold workspace.
+  creating a Rust Axum backend service or promoting SQLx Postgres / Moka cache capabilities (even if Mold is not mentioned).
 ---
 
 # mold-add-rust

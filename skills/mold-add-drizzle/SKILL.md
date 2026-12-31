@@ -4,7 +4,7 @@ description: >-
   Adds Drizzle ORM and drizzle-kit to a Mold Next.js/TypeScript project using pnpm 12
   native skill approval (CLI + skill only, no MCP), exact-pinned RC/stable versions,
   strict import boundaries, and Testcontainers Postgres integration test guidance. Use
-  when adding a database or Drizzle ORM to a Mold project.
+  when adding Drizzle ORM or a Postgres database to a Next.js/TypeScript project (even if Mold is not mentioned).
 ---
 
 # mold-add-drizzle
