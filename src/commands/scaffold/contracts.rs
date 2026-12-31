@@ -289,7 +289,7 @@ pub fn scaffold_contracts(
     writer: &mut TemplateWriter,
 ) -> Result<()> {
     let pkg_dir = root.join("packages/contracts");
-    let orval_ver = pkg_version_spec(baseline, "orval", "8.55.0", "latest");
+    let orval_ver = pkg_version_spec(baseline, "orval", "8.57.0", "latest");
 
     let ws_path = root.join("pnpm-workspace.yaml");
     ensure_workspace_packages_glob(&ws_path, "packages/*")?;

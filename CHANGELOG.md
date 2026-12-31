@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [3.1.0] — 2026-12-31
+
+### Changed
+- **Upstream toolchain, package & crate baseline refresh:**
+  - Updated `baseline.json` and offline fallback defaults to the latest mature releases (`> 24h` supply-chain quarantine): `pnpm` `12.31.0`, `oxlint` `1.100.0`, `oxfmt` `0.85.0` (exact-pinned), `orval` `8.57.0`, `knip` `6.59.0`, `@tanstack/react-query` `5.109.0`, `thiserror` `2.0.27`, and `tokio` `1.55.1`.
+  - Refreshed tracked skill repository commits (`toss/es-toolkit` `51282f4930b9`, `titon/moon` `2c6f48ed6c09`, `next-safe-action/skills` `6cb3f01c866f`) and official documentation hashes (`moon-debug-task`, `moon-mcp`, `moon-migrate-turborepo`, `next-safe-action-llms`, `next-safe-action-skills`).
+- **Migrated Moon `debug-task` skill source from `moonrepo/moon` to `titon/moon`:**
+  - Aligned `sources.json`, `SPEC.md`, `skills/mold-audit/SKILL.md`, `src/commands/scaffold.rs`, and `src/commands/audit/harness.rs` with Moon's relocated GitHub repository (`titon/moon`) and updated official `debug-task` documentation.
+- **Mold CLI Cargo dependency lockfile refresh (`Cargo.lock`):**
+  - Updated 18 Rust dependencies to the latest Rust `1.101`-compatible versions (`reqwest` `0.13.6`, `serde_json` `1.0.158`, `tokio` `1.55.1`, `thiserror` `2.0.28`, `tower-http` `0.7.1`, `syn` `3.0.14`, `proc-macro2` `1.0.113`, `bitflags` `2.13.4`, `hyper-util` `0.1.23`, and transitive crates).
+- **Mold v3.1 release baseline:** Advanced plugin manifest, Cargo crate, templates, skills, `mold-auditor`, docs, and `mold-upstream-checker/3.1` user agent from `3.0.0` (`v3.0`) to **`3.1.0`** (`v3.1`).
+
+---
+
 ## [3.0.0] — 2026-12-31
 
 ### Added

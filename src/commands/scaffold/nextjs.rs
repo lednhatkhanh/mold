@@ -195,7 +195,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {{
   title: "{project_name}",
-  description: "Built with Mold v3.0 (Next.js App Router + React Aria + Tailwind v4).",
+  description: "Built with Mold v3.1 (Next.js App Router + React Aria + Tailwind v4).",
 }};
 
 type RootLayoutProps = {{
@@ -221,7 +221,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {{
   title: "{project_name}",
-  description: "Built with Mold v3.0 (Next.js App Router + React Aria + Tailwind v4).",
+  description: "Built with Mold v3.1 (Next.js App Router + React Aria + Tailwind v4).",
 }};
 
 type RootLayoutProps = {{
@@ -257,12 +257,12 @@ fn build_catalog(
         ("cn", "0.5.2", "latest"),
         ("es-toolkit", "1.54.0", "latest"),
         ("foxact", "0.3.14", "latest"),
-        ("knip", "6.58.0", "latest"),
+        ("knip", "6.59.0", "latest"),
         ("lefthook", "2.3.3", "latest"),
         ("next", "16.5.3", "latest"),
         ("next-safe-action", "8.7.5", "latest"),
-        ("oxfmt", "0.84.0", "latest"),
-        ("oxlint", "1.99.0", "latest"),
+        ("oxfmt", "0.85.0", "latest"),
+        ("oxlint", "1.100.0", "latest"),
         ("oxlint-tsgolint", "7.1.2000", "latest"),
         ("react", "19.3.1", "latest"),
         ("react-aria", "3.54.0", "latest"),
@@ -308,13 +308,13 @@ fn build_catalog(
     if args.query {
         catalog.insert(
             "@tanstack/react-query".to_owned(),
-            pkg_version_spec(baseline, "@tanstack/react-query", "5.108.9", "latest"),
+            pkg_version_spec(baseline, "@tanstack/react-query", "5.109.0", "latest"),
         );
     }
     if args.contracts {
         catalog.insert(
             "orval".to_owned(),
-            pkg_version_spec(baseline, "orval", "8.55.0", "latest"),
+            pkg_version_spec(baseline, "orval", "8.57.0", "latest"),
         );
     }
     if args.drizzle {

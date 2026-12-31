@@ -104,7 +104,7 @@ pub fn run(mold_root: &Path, args: &AddArgs) -> Result<()> {
                     &root,
                     &app_root,
                     "@tanstack/react-query",
-                    &pkg_version_spec(&baseline, "@tanstack/react-query", "5.108.9", "latest"),
+                    &pkg_version_spec(&baseline, "@tanstack/react-query", "5.109.0", "latest"),
                     false,
                 )?;
                 needs_pnpm_install = true;

@@ -379,10 +379,10 @@ pub(super) fn compose_agents_md(
     }
 
     let mut sections = vec![
-        "# Project Guidelines (Mold v3.0)".to_owned(),
+        "# Project Guidelines (Mold v3.1)".to_owned(),
         String::new(),
         format!(
-            "This project follows **Mold v3.0** standards ({}).",
+            "This project follows **Mold v3.1** standards ({}).",
             stack_labels.join(" · ")
         ),
     ];
@@ -529,7 +529,7 @@ mod tests {
             PackageSnapshot {
                 name: "oxfmt".to_owned(),
                 pinned_unstable: Some(true),
-                versions: BTreeMap::from([("latest".to_owned(), "0.84.0".to_owned())]),
+                versions: BTreeMap::from([("latest".to_owned(), "0.85.0".to_owned())]),
                 quarantined: BTreeMap::new(),
                 pnpm_skills: None,
                 error: None,
@@ -596,7 +596,7 @@ mod tests {
         );
         assert_eq!(
             pkg_version_spec(&baseline, "oxfmt", "0.80.0", "latest"),
-            "0.84.0"
+            "0.85.0"
         );
         assert_eq!(
             pkg_version_spec(&baseline, "drizzle-orm", "0.45.0", "rc"),

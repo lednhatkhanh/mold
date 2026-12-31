@@ -1,7 +1,7 @@
 ---
 name: mold-init
 description: >-
-  Scaffolds and configures a new Mold v3.0 project — standalone Next.js (TypeScript),
+  Scaffolds and configures a new Mold v3.1 project — standalone Next.js (TypeScript),
   standalone Rust (Axum/Tokio/Utoipa/Jiff/Bon, with opt-in Postgres & Moka), or a
   Moon polyglot monorepo combining Next.js, Rust, OpenAPI->TS contracts, local Compose,
   and optional GCP Terraform — with Antigravity-only skill deduplication, native Rust
@@ -11,7 +11,7 @@ description: >-
 
 # mold-init
 
-Initialize a new project following **Mold v3.0** standards (100% **Antigravity-only**, zero manual CLI commands required from the user). Every stack is modular — never scaffold Next.js, Moon, Rust, Postgres, Moka, Compose, Contracts, or Terraform unless selected or inferred.
+Initialize a new project following **Mold v3.1** standards (100% **Antigravity-only**, zero manual CLI commands required from the user). Every stack is modular — never scaffold Next.js, Moon, Rust, Postgres, Moka, Compose, Contracts, or Terraform unless selected or inferred.
 
 ## Steps
 

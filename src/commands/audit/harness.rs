@@ -75,7 +75,7 @@ pub(super) fn audit_harness(
                 severity: AuditSeverity::Hygiene,
                 category: "harness".to_owned(),
                 message: format!(
-                    "Non-Antigravity agent artifact `{stray}` detected. Mold v3.0 is Antigravity-only; remove unless intentionally needed."
+                    "Non-Antigravity agent artifact `{stray}` detected. Mold v3.1 is Antigravity-only; remove unless intentionally needed."
                 ),
                 file: Some((*stray).to_owned()),
             });
@@ -157,7 +157,7 @@ pub(super) fn audit_harness(
             findings.push(AuditFinding {
                 severity: AuditSeverity::Recommended,
                 category: "skills".to_owned(),
-                message: "Moon workspace is missing the `debug-task` skill. Install with `pnpm dlx skills add moonrepo/moon --skill debug-task -a antigravity -p -y`.".to_owned(),
+                message: "Moon workspace is missing the `debug-task` skill. Install with `pnpm dlx skills add titon/moon --skill debug-task -a antigravity -p -y`.".to_owned(),
                 file: None,
             });
         }
